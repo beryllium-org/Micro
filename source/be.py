@@ -203,6 +203,7 @@ vr("Version", "unknown")
 vr("dmesg", [])
 vr("access_log", [])
 vr("consoles", {})
+vr("console_manual", [])  # Manual consoles are never auto-attached.
 vr("console_active", None)
 vr("ndmesg", False)  # disable dmesg for ram
 # run _ndmesg from the shell to properly trigger it
@@ -437,6 +438,8 @@ class be:
             if hasattr(pv[0]["consoles"][i], "deinit"):
                 pv[0]["consoles"][i].deinit()
                 pv[0]["consoles"].pop(i)
+                if i in pv[0]["console_manual"]:
+                    pv[0]["console_manual"].remove(i)
                 print(f"Deinit console {i}")
 
     class api:
@@ -1170,6 +1173,8 @@ class be:
 
         def console_connected() -> bool:
             for i in pv[0]["consoles"].keys():
+                if i in vr("console_manual", pid=0):
+                    continue
                 if hasattr(pv[0]["consoles"][i], "connected"):
                     if pv[0]["consoles"][i].connected:
                         term.console = pv[0]["consoles"][i]
@@ -1188,6 +1193,8 @@ class be:
 
         def bcast(msg: str) -> None:
             for i in pv[0]["consoles"].keys():
+                if i in vr("console_manual", pid=0):
+                    continue
                 pv[0]["consoles"][i].write(msg)
 
     class history:
