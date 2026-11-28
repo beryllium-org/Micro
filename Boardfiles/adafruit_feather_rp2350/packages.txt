@@ -11,3 +11,4 @@ uartutils
 i2ctools
 i2stools
 adctools
+ziputils

@@ -17,3 +17,4 @@ adctools
 espnowtools
 gt911touchutils
 tdeck-config
+ziputils

@@ -14,3 +14,4 @@ uartutils
 i2ctools
 adctools
 espnowtools
+ziputils

@@ -16,3 +16,4 @@ i2stools
 cardputer-config
 adctools
 espnowtools
+ziputils

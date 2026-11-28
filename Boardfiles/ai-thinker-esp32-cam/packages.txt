@@ -17,3 +17,4 @@ i2ctools
 i2stools
 adctools
 espnowtools
+ziputils
