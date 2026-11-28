@@ -109,3 +109,6 @@
 [submodule "packages/gt911touchutils"]
 	path = packages/gt911touchutils
 	url = https://github.com/beryllium-org/gt911touchutils
+[submodule "packages/lorautils"]
+	path = packages/lorautils
+	url = https://github.com/beryllium-org/lorautils
