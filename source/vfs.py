@@ -3,6 +3,7 @@ import time
 
 from storage import remount, getmount
 
+
 class FlashVfs:
     def __init__(self) -> None:
         self.root: str = "/"
