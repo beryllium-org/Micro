@@ -1,4 +1,4 @@
-source/mpy-cross-*
+mpy-cross-*
 source/target
 source/build_*
 source/release
