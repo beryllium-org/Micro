@@ -1,0 +1,7 @@
+Usage: printenv [-0] [NAME]...
+
+Print the values of the requested shell variables. With no names,
+print each visible variable as NAME=VALUE. Exit status is 1 when
+any requested name is missing.
+
+Use -0 or --null for NUL-delimited output, or --help for this help.

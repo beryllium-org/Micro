@@ -29,11 +29,15 @@ def pause():
 
     end = time.monotonic() + total
     while True:
-        remaining = end - time.monotonic()
+        now = time.monotonic()
+        remaining = end - now
         if remaining <= 0:
             break
         if term.is_interrupted():
             raise KeyboardInterrupt
+        deadline = getattr(be.based, "_command_deadline", None)
+        if deadline is not None:
+            remaining = min(remaining, deadline - now)
         time.sleep(min(remaining, 0.5))
     be.api.setvar("return", "0")
 

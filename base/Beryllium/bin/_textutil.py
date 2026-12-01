@@ -154,19 +154,21 @@ def ordered(rows, path, key):
         yield value, row
 
 
-def run(be, terminal, implementation):
+def run(be, terminal, implementation, helpers=None):
     args = be.based.lex(be.api.getvar("argj"))
     command = TextCommand(be, terminal, args[0])
     be.api.setvar("return", "1")
     try:
-        if args[1:] in (["-h"], ["--help"]):
-            path = f"/usr/share/help/{command.name}.txt"
+        if args[1:] == ["--help"] or (args[1:] == ["-h"] and command.name != "du"):
+            name = "test" if command.name == "[" else command.name
+            path = f"/usr/share/help/{name}.txt"
             with command.inputs([path]) as sources:
                 for line in sources[0]:
                     terminal.nwrite(line)
             status = 0
         else:
-            status = implementation(command, args[1:], globals())
+            context = globals() if helpers is None else helpers
+            status = implementation(command, args[1:], context)
     except (OSError, ValueError) as error:
         command.error(error)
     else:

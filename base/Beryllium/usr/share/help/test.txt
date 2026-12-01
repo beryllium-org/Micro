@@ -1,0 +1,17 @@
+Usage: test EXPRESSION
+       [ EXPRESSION ]
+
+Test strings, integers, and files. A nonempty string by itself is
+true. Use ! to negate, -a for AND, -o for OR, and quoted or escaped
+parentheses to group conditions.
+
+  -n STRING, -z STRING     Nonempty or empty string.
+  A = B, A != B            String comparison. < and > compare order.
+  A -eq B, A -ne B         Compare integers for equality or inequality.
+  -lt, -le, -gt, -ge       Compare integer order.
+  -e FILE, -f FILE, -d FILE, -s FILE
+                           File exists, is regular, is a directory,
+                           or has nonzero size.
+
+Exit status is 0 for true, 1 for false, and 2 for invalid expressions.
+Use --help to display this help.

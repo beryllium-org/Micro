@@ -1,0 +1,9 @@
+Usage: yes [STRING]...
+
+Print the given words repeatedly, one line at a time. With no words,
+print y. Press Ctrl-C to stop foreground output.
+
+When piped or redirected by the shell, output stops at the shell's
+capture limit so the next pipeline stage can run.
+
+Use --help to display this help.

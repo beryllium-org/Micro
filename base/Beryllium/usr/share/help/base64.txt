@@ -1,0 +1,15 @@
+Usage: base64 [-di] [-w COLS] [-o FILE] [INPUT]
+
+Encode bytes as Base64 or decode Base64 back to bytes. Omit INPUT
+or use - to read piped shell text.
+
+  -d, --decode          Decode Base64 input.
+  -i, --ignore-garbage  Skip non-Base64 characters when decoding.
+  -w, --wrap COLS       Wrap encoded output at COLS (default 76).
+                        Use 0 for output without inserted newlines.
+  -o, --output FILE     Write to a new file.
+
+Decoded output sent to the terminal or pipe must be UTF-8 text.
+Use -o FILE to save arbitrary binary data byte for byte.
+
+Use --help to display this help.

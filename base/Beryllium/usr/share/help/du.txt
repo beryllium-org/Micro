@@ -1,0 +1,15 @@
+Usage: du [-abkhs] [FILE]...
+
+Estimate the space used by files and directory trees. With no FILE,
+start in the current directory.
+
+  -a   Show individual files as well as directories.
+  -b   Show apparent bytes instead of allocation estimates.
+  -k   Show 1 KiB units (default).
+  -h   Show human-readable sizes.
+  -s   Show one total per operand.
+
+Allocation estimates round file sizes up to the volume's allocation
+unit. Directory entries and other filesystem overhead are excluded.
+
+Use --help to display this help.

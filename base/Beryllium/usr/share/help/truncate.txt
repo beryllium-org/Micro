@@ -1,0 +1,15 @@
+Usage: truncate [-c] (-s SIZE | -r FILE) FILE...
+
+Resize regular files, preserving the existing prefix. Growing a
+file fills the new space with zero bytes. Sizes accept suffixes
+such as K, M, KiB, and MB.
+
+  -s   Set an absolute size. Prefix it with + or - to grow or shrink
+       relative to the current size.
+  -r   Match the size of a reference file.
+  -c   Skip operands that do not exist.
+
+Shrinking to a nonzero size requires space for a temporary copy
+of the retained data in the file's directory.
+
+Use --help to display this help.

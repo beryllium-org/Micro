@@ -1,0 +1,20 @@
+Usage: od [-v] [-A d|o|x|n] [-j SKIP] [-N LIMIT] [-w WIDTH]
+          [-t FORMAT] [FILE]...
+
+Display bytes from each FILE in order. Omit FILE or use - to read
+piped shell text. The default is 16 bytes per row, octal offsets,
+and two-byte octal values.
+
+  -A   Show offsets in decimal (d), octal (o), or hex (x), or
+       hide them (n).
+  -j   Skip this many bytes before displaying data.
+  -N   Display at most this many bytes.
+  -w   Set row width in bytes (1–64).
+  -t   Use a (ASCII names), c (characters), d (signed decimal),
+       u (unsigned decimal), o (octal), or x (hex).
+       Numeric formats take an optional 1, 2, or 4 byte size
+       and default to 4 bytes. Values use little-endian order.
+  -v   Show duplicate rows instead of abbreviating them with *.
+
+-a, -b, -c, -d, -o, and -x are shortcuts for a, o1, c, u2, o2,
+and x2. Use --help to display this help.
