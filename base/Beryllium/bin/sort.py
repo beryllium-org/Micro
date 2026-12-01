@@ -1,11 +1,12 @@
 rename_process("sort")
 
-helper = {"be": be, "pv": pv, "term": term}
-exec(be.api.code_load("/bin/_scriptutil.py"), helper)
-expand = helper["expand"]
-
 
 def sort_lines():
+    # exec helper here: top-level assignments are invisible to this function
+    # under fpexec's bare exec() (throwaway locals scope).
+    helper = {"be": be, "pv": pv, "term": term}
+    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+    expand = helper["expand"]
     prefix = f"{colors.blue_t}sort{colors.endc}"
     flags = ""
     operands = []

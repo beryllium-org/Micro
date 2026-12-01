@@ -1,11 +1,13 @@
 rename_process("cat")
 
-helper = {"be": be, "pv": pv, "term": term}
-exec(be.api.code_load("/bin/_scriptutil.py"), helper)
-expand = helper["expand"]
-
 
 def concatenate():
+    # helper must be exec'd inside this function: fpexec's bare exec() gives
+    # scripts a throwaway locals scope, so top-level assignments are invisible
+    # to functions (their globals are the be module namespace).
+    helper = {"be": be, "pv": pv, "term": term}
+    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+    expand = helper["expand"]
     prefix = f"{colors.blue_t}cat{colors.endc}"
     paths = be.based.lex(be.api.getvar("argj"))[1:]
     if "--" in paths:

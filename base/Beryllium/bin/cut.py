@@ -1,11 +1,12 @@
 rename_process("cut")
 
-helper = {"be": be, "pv": pv, "term": term}
-exec(be.api.code_load("/bin/_scriptutil.py"), helper)
-expand = helper["expand"]
-
 
 def cut():
+    # exec helper here: top-level assignments are invisible to this function
+    # under fpexec's bare exec() (throwaway locals scope).
+    helper = {"be": be, "pv": pv, "term": term}
+    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+    expand = helper["expand"]
     prefix = f"{colors.blue_t}cut{colors.endc}"
     args = iter(be.based.lex(be.api.getvar("argj"))[1:])
     delimiter = "\t"

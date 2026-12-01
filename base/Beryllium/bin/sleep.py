@@ -1,11 +1,12 @@
 rename_process("sleep")
 
-helper = {"be": be, "pv": pv, "term": term}
-exec(be.api.code_load("/bin/_scriptutil.py"), helper)
-expand = helper["expand"]
-
 
 def pause():
+    # exec helper here: top-level assignments are invisible to this function
+    # under fpexec's bare exec() (throwaway locals scope).
+    helper = {"be": be, "pv": pv, "term": term}
+    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+    expand = helper["expand"]
     prefix = f"{colors.blue_t}sleep{colors.endc}"
     args = be.based.lex(be.api.getvar("argj"))[1:]
     if args in (["-h"], ["--help"]):
