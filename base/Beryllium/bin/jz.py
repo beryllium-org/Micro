@@ -11,16 +11,16 @@ if ("d" in vr("opts")["o"] or "decompress" in vr("opts")["o"]) and len(vr("li"))
     vr("unzpath", ("." if len(vr("li")) < 2 else vr("li")[1]))
     if not vr("unzpath").endswith("/"):
         vrp("unzpath", "/")
-    if not vr("sdcard_fs", pid=0):
-        remount("/", False)
-    decompress(
-        vr("zname"),
-        be.api.fs.resolve(vr("unzpath")),
-        quiet=vr("quiett"),
-        debug=vr("jzdebug"),
-    )
-    if not vr("sdcard_fs", pid=0):
-        remount("/", True)
+    vr("vfs_flash", pid=0).begin_write()
+    try:
+        decompress(
+            vr("zname"),
+            be.api.fs.resolve(vr("unzpath")),
+            quiet=vr("quiett"),
+            debug=vr("jzdebug"),
+        )
+    finally:
+        vr("vfs_flash", pid=0).end_write()
     be.api.setvar("return", "0")
 elif "c" in vr("opts")["o"] or "compress" in vr("opts")["o"]:
     term.write("Compression not yet supported on-board")

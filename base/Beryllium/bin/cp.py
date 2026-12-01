@@ -3,7 +3,7 @@ vr("opts", be.api.xarg())
 vr("verbose", "v" in vr("opts")["o"] or "verbose" in vr("opts")["o"])
 
 if len(vr("opts")["aw"]) == 2:
-    vr("rd", getcwd())
+    vr("rd", be.api.fs.getcwd())
     vr("src", vr("opts")["aw"][0])
     vr("srcisd", be.api.fs.isdir(vr("src"), rdir=vr("rd")))
     vr("dst", vr("opts")["aw"][1])
@@ -27,15 +27,15 @@ if len(vr("opts")["aw"]) == 2:
                     vr("dstf").write(vr("srcd"))
     elif vr("srcisd") == 1 and vr("dstisd") == 2:
         be.based.run("mkdir " + vr("dst"))
-        vr("ls", listdir(vr("src")))
+        vr("ls", be.api.fs.listdir(vr("src")))
         for pv[get_pid()]["i"] in vr("ls"):
             be.based.run(
                 "cp {}{}/{} {}/{}".format(
                     ("-v " if vr("verbose") else ""),
                     vr("src"),
-                    vr("i"),
+                    vr("i")[0],
                     vr("dst"),
-                    vr("i"),
+                    vr("i")[0],
                 )
             )
             gc.collect()

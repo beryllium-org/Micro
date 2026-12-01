@@ -62,7 +62,9 @@ try:
 
     if "a" in vr("co"):
         term.write(colors.okcyan + "." + colors.endc, end=vr("sps"))
-        if not (vr("path") == "/" or (vr("path") == "./" and getcwd() == "/")):
+        if not (
+            vr("path") == "/" or (vr("path") == "./" and be.api.fs.getcwd() == "/")
+        ):
             term.write(colors.okcyan + ".." + colors.endc, end=vr("sps"))
     vrd("path")
 

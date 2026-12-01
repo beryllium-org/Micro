@@ -18,9 +18,11 @@ if cptoml.fetch("usb_msc_available", "BERYLLIUM"):
                     be.api.setvar("return", "1")
             if vr("cont"):
                 try:
-                    remount("/", False)
-                    cptoml.put("usb_msc_enabled", True, "BERYLLIUM")
-                    remount("/", True)
+                    vr("vfs_flash", pid=0).begin_write()
+                    try:
+                        cptoml.put("usb_msc_enabled", True, "BERYLLIUM")
+                    finally:
+                        vr("vfs_flash", pid=0).end_write()
                     vr("Exit", True, pid=0)
                     vr("Exit_code", 245, pid=0)
                 except RuntimeError:
@@ -47,9 +49,11 @@ if cptoml.fetch("usb_msc_available", "BERYLLIUM"):
                 be.api.setvar("return", "1")
         if vr("cont"):
             try:
-                remount("/", False)
-                cptoml.put("usb_msc_onetime", True, "BERYLLIUM")
-                remount("/", True)
+                vr("vfs_flash", pid=0).begin_write()
+                try:
+                    cptoml.put("usb_msc_onetime", True, "BERYLLIUM")
+                finally:
+                    vr("vfs_flash", pid=0).end_write()
                 vr("Exit", True, pid=0)
                 vr("Exit_code", 245, pid=0)
             except RuntimeError:

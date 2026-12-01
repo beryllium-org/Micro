@@ -37,7 +37,13 @@ print(f"Building for board: {board}\n")
 
 print("[1/5] Building kernel package")
 
-kern_files = ["be.py", "lj_colours.py", "lj_colours_placebo.py", "neopixel_colors.py"]
+kern_files = [
+    "be.py",
+    "lj_colours.py",
+    "lj_colours_placebo.py",
+    "neopixel_colors.py",
+    "vfs.py",
+]
 jcurses_files = ["jcurses.py", "jcurses_data.py"]
 
 for filee in kern_files:

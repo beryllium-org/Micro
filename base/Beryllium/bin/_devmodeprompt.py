@@ -1,8 +1,5 @@
 if cptoml.fetch("usb_msc_available", "BERYLLIUM"):
-    try:
-        remount("/", False)
-        remount("/", True)
-    except RuntimeError:
+    if not vr("vfs_flash", pid=0).probe():
         if cptoml.fetch("usb_msc_enabled", "BERYLLIUM"):
             term.write(
                 f"""\n{colors.red_t}Warning:{colors.endc} USB filesystem is permenantly enabled!

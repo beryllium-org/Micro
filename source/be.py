@@ -228,6 +228,7 @@ try:
     from jcurses import jcurses
     import cptoml
     from lj_colours import lJ_Colours as colors
+    from vfs import FlashVfs, BindVfs, TmpFS, MountTable
     from traceback import format_exception
 except ImportError:
     print("FATAL: Core libraries loading failed")
@@ -235,6 +236,15 @@ except ImportError:
     from sys import exit
 
     exit(1)
+
+# Virtual filesystem wiring: flash adapter + mount table with the root bind.
+vfs_flash = FlashVfs()
+vfs_root_bind = BindVfs(vfs_flash, pv[0]["root"])
+vfs_table = MountTable()
+vfs_table.mount("/", vfs_root_bind)
+vr("vfs", vfs_table)
+vr("vfs_flash", vfs_flash)
+vr("cwd", ("/", None), pid=0)
 
 vers = cptoml.fetch("git_tag", "BERYLLIUM")
 if vers is not None:
@@ -381,14 +391,21 @@ for optt in list(defaultoptions.keys()):
             raise KeyError
     except KeyError:
         try:
-            remount("/", False)
-            optt_dt = defaultoptions[optt][0]
-            cptoml.put(optt, optt_dt, "BERYLLIUM")
-            dmtex(
-                colors.green_t + "Updated: " + colors.endc + optt + "=" + str(optt_dt),
-                timing=False,
-            )
-            remount("/", True)
+            vfs_flash.begin_write()
+            try:
+                optt_dt = defaultoptions[optt][0]
+                cptoml.put(optt, optt_dt, "BERYLLIUM")
+                dmtex(
+                    colors.green_t
+                    + "Updated: "
+                    + colors.endc
+                    + optt
+                    + "="
+                    + str(optt_dt),
+                    timing=False,
+                )
+            finally:
+                vfs_flash.end_write()
         except RuntimeError:
             dmtex("Could not update /settings.toml, usb access is enabled.")
             term.hold_stdout = True  # set it to buffered by default
@@ -422,6 +439,7 @@ dmtex("Load complete")
 class be:
     devices = {}  # DEVICE: [id]
     code_cache = {}  # file path: compiled_code
+    compl_width = None  # cached terminal columns for completion display
     scheduler = []  # list of lists, [check func, pid, prio, run func]
 
     def setbreak() -> None:
@@ -443,6 +461,8 @@ class be:
                 print(f"Deinit console {i}")
 
     class api:
+        vfs = vfs_table
+
         class tasks:
             def run() -> None:
                 starting_pid = get_pid()
@@ -859,6 +879,84 @@ class be:
                     return "/".join(parts)
                 return "."
 
+            def getcwd() -> str:
+                """
+                Kernel-owned cwd: element 0 native (flash world) or element 1
+                virtual-mount path.
+                """
+                cwd = vr("cwd", pid=0)
+                return cwd[1] if cwd[1] is not None else cwd[0]
+
+            def _nativize(res: str) -> str:
+                # Absolutize a resolve() output against the kernel cwd.
+                if res.startswith("/"):
+                    return res
+                cwd = vr("cwd", pid=0)
+                if cwd[1] is not None:
+                    res = pv[0]["root"] + cwd[1] + "/" + res
+                else:
+                    res = cwd[0] + "/" + res
+                return be.api.fs._collapse(res)
+
+            def _virtual_of(native: str):
+                if native == pv[0]["root"]:
+                    return "/"
+                if native.startswith(pv[0]["root"] + "/"):
+                    return native[len(pv[0]["root"]) :]
+                return None
+
+            def _routed(native: str):
+                # (vfs, path) for a native absolute path; virtual mounts win.
+                virtual = be.api.fs._virtual_of(native)
+                if virtual is not None:
+                    entry, within = vfs_table.route(virtual)
+                    if entry[1] is not vfs_root_bind:
+                        return entry[1], within
+                return vfs_flash, native
+
+            def chdir(target: str) -> None:
+                rootp = pv[0]["root"]
+                cwd = vr("cwd", pid=0)
+                if target.startswith(rootp):
+                    # Native-form path (olddir restore compatibility).
+                    if vfs_flash.isdir(target) == 1:
+                        vr("cwd", (target, None), pid=0)
+                        return
+                    raise OSError("Not a directory: " + target)
+                native = be.api.fs.resolve(target)
+                if native.startswith("/"):
+                    native = be.api.fs._collapse(native)
+                elif cwd[1] is not None:
+                    # Bare word inside a virtual mount.
+                    native = None
+                else:
+                    # Bare word in the flash world: absolutize on the cwd.
+                    native = be.api.fs._collapse(cwd[0] + "/" + target)
+                if native is None:
+                    virtual = be.api.fs._collapse(cwd[1] + "/" + target)
+                    entry, within = vfs_table.route(virtual)
+                    if entry[1].isdir(within) != 1:
+                        raise OSError("Not a directory: " + target)
+                    if entry[1] is vfs_root_bind:
+                        vr("cwd", (be.api.fs._collapse(rootp + virtual), None), pid=0)
+                    else:
+                        vr("cwd", (None, virtual), pid=0)
+                    return
+                if not native.startswith(rootp):
+                    # Foreign &-world native path.
+                    if vfs_flash.isdir(native) == 1:
+                        vr("cwd", (native, None), pid=0)
+                        return
+                    raise OSError("Not a directory: " + target)
+                virtual = native[len(rootp) :] or "/"
+                entry, within = vfs_table.route(virtual)
+                if entry[1].isdir(within) != 1:
+                    raise OSError("Not a directory: " + target)
+                if entry[1] is vfs_root_bind:
+                    vr("cwd", (native, None), pid=0)
+                else:
+                    vr("cwd", (None, virtual), pid=0)
+
             def resolve(back: str = None) -> str:
                 """
                 Beryllium standard api path translation.
@@ -871,7 +969,10 @@ class be:
                 else:
                     hd = "/"
                 if back is None:
-                    a = be.api.fs._collapse(getcwd())
+                    cwd = vr("cwd", pid=0)
+                    if cwd[1] is not None:
+                        return cwd[1]
+                    a = be.api.fs._collapse(cwd[0])
                     if a.startswith(hd):
                         res = "~" + a[len(hd) :]
                     elif a == "/":
@@ -906,7 +1007,12 @@ class be:
                         res = be.api.fs._collapse(res)
                     elif back[0] == ".":
                         # Force dot-relative targets to canonical absolute paths.
-                        res = be.api.fs._collapse(getcwd() + "/" + back)
+                        cwd = vr("cwd", pid=0)
+                        if cwd[1] is not None:
+                            basee = pv[0]["root"] + cwd[1]
+                        else:
+                            basee = cwd[0]
+                        res = be.api.fs._collapse(basee + "/" + back)
                     else:
                         res = back
                 return res
@@ -916,14 +1022,14 @@ class be:
                 Base directory path finder.
                 Finds which is the real directory given path.
                 """
-                old = getcwd()
+                old = be.api.fs.getcwd()
                 true_root = path[0] == "&" or old == "/" or old == pv[0]["root"]
-                path = be.api.fs.resolve(path)
                 res = ""
                 try:
-                    chdir(path)
-                    res = be.api.fs._collapse(getcwd())
-                    chdir(old)
+                    native = be.api.fs._nativize(be.api.fs.resolve(path))
+                    vfs, pathv = be.api.fs._routed(native)
+                    if vfs.isdir(pathv) == 1:
+                        res = native
                 except:
                     pass
                 if not true_root:
@@ -931,8 +1037,16 @@ class be:
                         res = res[len(pv[0]["root"]) :]
                         if not res:
                             res = "/"
+                    elif res:
+                        # Foreign escape (cwd outside the root bind): keep
+                        # the &-form so the display stays unambiguous.
+                        res = "&" + res
                 elif res:
-                    res = "&" + res
+                    if res == pv[0]["root"]:
+                        # Exact virtual root: display '/', matching resolve().
+                        res = "/"
+                    else:
+                        res = "&" + res
                 return res
 
             def isdir(dirr: str, rdir: str = None) -> int:
@@ -941,21 +1055,20 @@ class be:
                 Returns 2 if it doesn't exist.
                 """
                 res = 2
-
                 while dirr.endswith("/") and (dirr != "/"):
                     dirr = dirr[:-1]
-                olddir = getcwd()
+                if dirr == "":
+                    return res
                 if rdir is not None:
-                    chdir(be.api.fs.resolve(rdir))
-                try:
-                    if stat(be.api.fs.resolve(dirr))[0] == 32768:
-                        res = 0
+                    rnative = be.api.fs._nativize(be.api.fs.resolve(rdir))
+                    if dirr[0] in ["/", "~", "&"] or dirr.startswith(pv[0]["root"]):
+                        native = be.api.fs.resolve(dirr)
                     else:
-                        res = 1
-                except OSError:
-                    pass
-                chdir(olddir)
-                return res
+                        native = be.api.fs._collapse(rnative + "/" + dirr)
+                else:
+                    native = be.api.fs._nativize(be.api.fs.resolve(dirr))
+                vfs, pathv = be.api.fs._routed(native)
+                return vfs.isdir(pathv)
 
             class open(object):
                 """
@@ -966,38 +1079,31 @@ class be:
                 def __init__(self, fname, mod="r", ctx=None):
                     self.fn = fname
                     self.mod = mod
-                    self._rm = False
 
                 def __enter__(self):
-                    # print(f"DEBUG FOPEN: {self.fn}:{self.mod}")
                     try:
                         fname = be.api.fs.resolve(self.fn)
-                        # print(f"DEBUG FNAME: {fname}")
-                        if "w" in self.mod or "a" in self.mod:
+                        if "w" in self.mod or "a" in self.mod or "+" in self.mod:
                             if fname in be.code_cache:
                                 be.code_cache.pop(fname)
-                            # Only flag if rw worked
-                            remount("/", False)
-                            self._rm = True
-                        self.file = open(fname, self.mod)
-                        del fname
+                        fname = be.api.fs._nativize(fname)
+                        vfs, pathv = be.api.fs._routed(fname)
+                        self.file = vfs.open(pathv, self.mod)
                         return self.file
                     except (RuntimeError, OSError):
                         self.file = None
                         return None
 
                 def __exit__(self, typee, value, traceback):
-                    try:
-                        self.file.flush()
-                        self.file.close()
-
-                        del self.file
-                    except AttributeError:
-                        pass
-                    # Restore ro only after the handle is closed
-                    if self._rm:
-                        remount("/", True)
-                        self._rm = False
+                    if self.file is not None:
+                        try:
+                            self.file.flush()
+                        except AttributeError:
+                            pass
+                        finally:
+                            # close always runs: it releases the write window
+                            self.file.close()
+                            del self.file
                     del self.fn, self.mod
 
             def listdir(path=".") -> list:
@@ -1005,16 +1111,24 @@ class be:
                 Standard api list directory function.
                 Supports all virtual storages.
                 """
-                nr = (not getcwd().startswith(pv[0]["root"])) and not (
-                    path.startswith(pv[0]["root"])
+                rootp = pv[0]["root"]
+                cwd = vr("cwd", pid=0)
+                ncwd = cwd[0] if cwd[1] is None else rootp + cwd[1]
+                nr = (not ncwd.startswith(rootp)) and not (
+                    path.startswith(rootp)
                     or path.startswith("/")
                     or path.startswith("~")
                     or path.startswith("&")
                 )
                 try:
                     path = be.api.fs.resolve(be.api.fs.base(path))
-                    if nr and path.startswith(pv[0]["root"] + "/"):
-                        path = path[len(pv[0]["root"]) :]
+                    if nr and path.startswith(rootp + "/"):
+                        path = path[len(rootp) :]
+                    # Bare-relative paths must join the kernel cwd, like the
+                    # other facades; raw relative paths would hit VfsFat's
+                    # native-relative ilistdir (frozen cwd) instead.
+                    if path:
+                        path = be.api.fs._nativize(path)
                 except IndexError:
                     path = None
                 res = []
@@ -1067,20 +1181,31 @@ class be:
                                 ]
                             )
                     else:
-                        tmp = listdir(path)
+                        vfs, pathv = be.api.fs._routed(path)
+                        flash = vfs is vfs_flash
+                        tmp = [i[0] for i in vfs.ilistdir(pathv)]
                         tmp.sort()
                         tmpath = (
                             path if path.startswith(pv[0]["root"]) else ("&" + path)
                         )
                         for i in tmp:
-                            typ = be.api.fs.isdir(tmpath + "/" + i)
-                            if typ == 1:
-                                typ = "d"
-                            elif typ == 0:
-                                typ = "f"
+                            if flash:
+                                typ = be.api.fs.isdir(tmpath + "/" + i)
+                                if typ == 1:
+                                    typ = "d"
+                                elif typ == 0:
+                                    typ = "f"
+                                else:
+                                    typ = "?"
                             else:
-                                typ = "?"
-                            stati = stat(path + "/" + i)
+                                tvp = vfs.isdir(pathv + "/" + i)
+                                if tvp == 1:
+                                    typ = "d"
+                                elif tvp == 0:
+                                    typ = "f"
+                                else:
+                                    typ = "?"
+                            stati = vfs.stat(pathv + "/" + i)
                             lt = time.localtime(946688400)
                             try:
                                 lt = time.localtime(
@@ -1090,38 +1215,83 @@ class be:
                             except OverflowError:
                                 pass
                             res.append(
-                                [
-                                    i,
-                                    typ,
-                                    [7, 7, 7],
-                                    stati[6],
-                                    lt,
-                                    "root",
-                                    "root",
-                                ]
+                                [i, typ, [7, 7, 7], stati[6], lt, "root", "root"]
                             )
                             del stati
                 else:
                     raise OSError("Could not traverse directory.")
                 return res
 
+            def mkdir(path: str) -> None:
+                vfs, pathv = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(path))
+                )
+                vfs.mkdir(pathv)
+
+            def rmdir(path: str) -> None:
+                vfs, pathv = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(path))
+                )
+                vfs.rmdir(pathv)
+
+            def remove(path: str) -> None:
+                vfs, pathv = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(path))
+                )
+                vfs.remove(pathv)
+
+            def rename(a: str, b: str) -> None:
+                vfs1, pathv1 = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(a))
+                )
+                vfs2, pathv2 = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(b))
+                )
+                if vfs1 is not vfs2:
+                    raise OSError("Cross-device rename")
+                vfs1.rename(pathv1, pathv2)
+
+            def statvfs(path: str):
+                vfs, pathv = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(path))
+                )
+                return vfs.statvfs(pathv)
+
+            def stat(path: str):
+                vfs, pathv = be.api.fs._routed(
+                    be.api.fs._nativize(be.api.fs.resolve(path))
+                )
+                return vfs.stat(pathv)
+
         def code_load(filename: str):
             prog = None
             filename = be.api.fs.resolve(filename)
-            if filename not in be.code_cache:
+            if filename in be.code_cache:
+                prog, mtime = be.code_cache[filename]
+                try:
+                    st = be.api.fs.stat(filename)
+                    changed = st[8] != mtime
+                except OSError:
+                    changed = True
+                if changed:
+                    # Modified or vanished since caching: recompile.
+                    be.code_cache.pop(filename, None)
+                    prog = None
+            if prog is None:
                 with be.api.fs.open(filename) as f:
                     if f is None:
                         raise OSError("Could not load code segment")
                     prog = f.read()
-            else:
-                prog = be.code_cache[filename]
-                return prog
-            prog = compile(prog, filename, "exec")
-            if gc.mem_free() > 200_000:
-                be.code_cache[filename] = prog
-            elif len(be.code_cache):
-                # We should clear the cache.
-                be.code_cache.clear()
+                prog = compile(prog, filename, "exec")
+                try:
+                    mtime = be.api.fs.stat(filename)[8]
+                except OSError:
+                    mtime = None
+                if gc.mem_free() > 200_000:
+                    be.code_cache[filename] = (prog, mtime)
+                elif len(be.code_cache):
+                    # We should clear the cache.
+                    be.code_cache.clear()
             return prog
 
         def adv_input(whatever, _type=str):
@@ -1436,8 +1606,8 @@ class be:
             )
             if (  # Restore dir
                 be.based.olddir is not None
-            ) and be.based.olddir != getcwd():
-                chdir(be.based.olddir)
+            ) and be.based.olddir != be.api.fs.getcwd():
+                be.api.fs.chdir(be.based.olddir)
             gc.collect()
             gc.collect()
 
@@ -1488,10 +1658,7 @@ class be:
             )
 
             # Validate root exists
-            try:
-                chdir(pv[0]["root"])
-                chdir("/")
-            except:
+            if vfs_flash.isdir(pv[0]["root"]) != 1:
                 systemprints(
                     4,
                     "RootValidityCheck",
@@ -1544,8 +1711,10 @@ class be:
                                 break  # System quit
                             linee = linee.strip()
                             be.based.run(linee)
-                    if (be.based.olddir is not None) and be.based.olddir != getcwd():
-                        chdir(be.based.olddir)
+                    if (be.based.olddir is not None) and be.based.olddir != (
+                        be.api.fs.getcwd()
+                    ):
+                        be.api.fs.chdir(be.based.olddir)
                 except OSError:
                     be.based.error(4, vr("inpt")[0])
 
@@ -1712,8 +1881,8 @@ class be:
                     term.write("^C")
                     if (  # Restore dir
                         be.based.olddir is not None
-                    ) and be.based.olddir != getcwd():
-                        chdir(be.based.olddir)
+                    ) and be.based.olddir != be.api.fs.getcwd():
+                        be.api.fs.chdir(be.based.olddir)
                 except Exception as err:
                     be.based.process_failure(err)
                 end_process()
@@ -1755,8 +1924,8 @@ class be:
                     term.write("^C")
                     if (  # Restore dir
                         be.based.olddir is not None
-                    ) and be.based.olddir != getcwd():
-                        chdir(be.based.olddir)
+                    ) and be.based.olddir != be.api.fs.getcwd():
+                        be.api.fs.chdir(be.based.olddir)
                 except Exception as err:
                     be.based.process_failure(err)
                 gc.collect()
@@ -2180,6 +2349,39 @@ class be:
                     # Restore jcurses key config
                     term.trigger_dict = vr("trigger_dict_bck").copy()
 
+                def compl_show(cands):
+                    # bash-style column display for completion candidates
+                    if be.compl_width is None:
+                        width = 80
+                        try:
+                            sz = term.detect_size()
+                            # Guard against bogus ESC-query replies.
+                            if sz and 20 <= sz[1] <= 400:
+                                width = sz[1]
+                        except:
+                            pass
+                        be.compl_width = width
+                    width = be.compl_width
+                    longest = 0
+                    for i in cands:
+                        if len(i) > longest:
+                            longest = len(i)
+                    if not cands:
+                        return
+                    percol = max(1, width // (longest + 2))
+                    rows = (len(cands) + percol - 1) // percol
+                    # bash lists column-major (down each column, then across)
+                    for r in range(rows):
+                        line = "    "
+                        for c in range(percol):
+                            idx = c * rows + r
+                            if idx < len(cands):
+                                i = cands[idx]
+                                # CP str has no ljust/rjust; pad manually.
+                                line += i + " " * (longest + 2 - len(i))
+                        term.write(line)
+                    del line, r, c, idx
+
                 while ((command_input == None) or (command_input == "\n")) and not pv[
                     0
                 ]["Exit"]:
@@ -2216,15 +2418,42 @@ class be:
                                 be.io.ledset(2)  # keyact
                                 tofind = term.buf[1]  # made into var for speed reasons
                                 candidates = []
+                                dirpart = ""
                                 slicedd = tofind.split()
                                 lent = len(slicedd)
-                                if lent > 1:  # suggesting files
-                                    files = listdir()
-                                    for i in files:
-                                        if i.startswith(
-                                            slicedd[lent - 1]
-                                        ):  # only on the arg we are in
-                                            candidates.append(i)
+                                if (
+                                    lent > 1
+                                    or "/" in slicedd[-1]
+                                    or slicedd[-1] in ("&", "~")
+                                ):
+                                    # Suggesting files, possibly cross-directory:
+                                    # complete against the last token's directory.
+                                    tofind = slicedd[-1]
+                                    dirpart = ""
+                                    files = []
+                                    if tofind in ("&", "~"):
+                                        # Bare root forms complete to their
+                                        # directory form ("&" -> "&/").
+                                        candidates = [tofind + "/"]
+                                        tofind = ""
+                                        files = None
+                                    elif "/" in tofind:
+                                        sl = tofind.rfind("/")
+                                        dirpart = tofind[: sl + 1]
+                                        tofind = tofind[sl + 1 :]
+                                        try:
+                                            # Pass the shell form through:
+                                            # fs.listdir resolves each world
+                                            # ("/" virtual, "&/" native)
+                                            # correctly on its own.
+                                            if be.api.fs.isdir(dirpart) == 1:
+                                                files = be.api.fs.listdir(dirpart)
+                                        except (OSError, IndexError):
+                                            pass
+                                    if files is not None:
+                                        for i in files:
+                                            if i[0].startswith(tofind):
+                                                candidates.append(dirpart + i[0])
                                 else:  # suggesting bins
                                     bins = be.based.get_bins()
                                     ints = be.based.get_internal()
@@ -2232,17 +2461,70 @@ class be:
                                         for j in i:
                                             if j.startswith(tofind):
                                                 candidates.append(j)
-                                candidates = list(set(candidates))
-                                if len(candidates) > 1:
+                                candidates = sorted(set(candidates))
+                                if 1 < len(candidates) <= 100:
+                                    # bash marks directories with a trailing /
+                                    for ci in range(len(candidates)):
+                                        try:
+                                            if be.api.fs.isdir(
+                                                candidates[ci]
+                                            ) == 1 and not candidates[ci].endswith("/"):
+                                                candidates[ci] += "/"
+                                        except (OSError, IndexError):
+                                            pass
+                                    del ci
+                                if len(candidates) > 100:
+                                    orig = term.buf[1]
                                     term.write()
-                                    for i in candidates:
-                                        if not i.startswith("_"):  # discard those
-                                            term.nwrite("    " + i)
-                                    del i
+                                    term.write(
+                                        "Display all "
+                                        + str(len(candidates))
+                                        + " possibilities? (y or n)"
+                                    )
+                                    term.program()
+                                    ans = ""
+                                    if term.buf[0] == 0:
+                                        if term.buf[1] == orig + "y":
+                                            ans = "y"
+                                        elif term.buf[1] == orig + "n":
+                                            ans = "n"
+                                        elif term.buf[1] == orig:
+                                            # bare enter: run the line
+                                            command_input = orig
+                                    if ans:
+                                        term.buf[1] = orig
+                                    if ans == "y":
+                                        term.write()
+                                        compl_show(
+                                            [
+                                                i[len(dirpart) :]
+                                                for i in candidates
+                                                if not i[len(dirpart) :].startswith("_")
+                                            ]
+                                        )
+                                        term.write()
+                                    term.buf[0] = ""
+                                    term.focus = 0
+                                elif len(candidates) > 1:
+                                    term.write()
+                                    compl_show(
+                                        [
+                                            i[len(dirpart) :]
+                                            for i in candidates
+                                            if not i[len(dirpart) :].startswith("_")
+                                        ]
+                                    )
                                     term.focus = 0
                                     term.write()
                                 elif len(candidates) == 1:
                                     term.clear_line()
+                                    try:
+                                        if be.api.fs.isdir(
+                                            candidates[0]
+                                        ) == 1 and not candidates[0].endswith("/"):
+                                            candidates[0] += "/"
+                                    except (OSError, IndexError):
+                                        pass
                                     if lent > 1:
                                         term.buf[1] = " ".join(
                                             slicedd[:-1]

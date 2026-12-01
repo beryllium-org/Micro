@@ -2,8 +2,6 @@ rename_process("mkdir")
 try:
     vr("wd", be.api.fs.resolve(be.based.user_vars["argj"].split()[1]))
     if be.api.fs.isdir(vr("wd")) == 2:
-        if not vr("sdcard_fs", pid=0):
-            remount("/", False)
         if be.api.fs.isdir(vr("wd")[: vr("wd").rfind("/")]) == 2:
             vr("fpaths", vr("wd")[: vr("wd").find("/") + 1])
             vr("wd", vr("wd")[vr("wd").find("/") + 1 :])
@@ -11,11 +9,9 @@ try:
                 pv[get_pid()]["fpaths"] += vr("wd")[: vr("wd").find("/") + 1]
                 vr("wd", vr("wd")[vr("wd").find("/") + 1 :])
                 if be.api.fs.isdir(vr("fpaths")) == 2:
-                    mkdir(vr("fpaths"))
+                    be.api.fs.mkdir(vr("fpaths"))
             vr("wd", vr("fpaths") + vr("wd"))
-        mkdir(vr("wd"))
-        if not vr("sdcard_fs", pid=0):
-            remount("/", True)
+        be.api.fs.mkdir(vr("wd"))
         be.api.setvar("return", "0")
     else:
         raise OSError
