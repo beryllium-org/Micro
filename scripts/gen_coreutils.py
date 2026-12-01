@@ -13,6 +13,7 @@ def gen_fil_list() -> list:
     olddir = getcwd()
     chdir("../base/Beryllium/bin")
     for root, dirs, files in walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
             fil.append("/bin/" + path.join(root, f).replace("./", ""))
     chdir(olddir)

@@ -13,6 +13,7 @@ def gen_fol_list() -> list:
     olddir = getcwd()
     chdir("../base/Beryllium")
     for root, dirs, files in walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for dirc in dirs:
             tg = "/" + path.join(root, dirc).replace("./", "")
             fls.append(tg)
@@ -26,6 +27,7 @@ def gen_fil_list() -> list:
     olddir = getcwd()
     chdir("../base/Beryllium")
     for root, dirs, files in walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
             tg = "/" + path.join(root, f).replace("./", "")
             if not (

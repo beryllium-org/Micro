@@ -23,6 +23,11 @@ Targets:
     connection  Run a board connection without installing ccon.
 
     clean       Wipe any local build folders.
+    update      Update an already-installed mounted board. Builds into a
+                 build_<board> folder like BOARD=<board> install, then copies
+                 over only files that differ or are new. Never touches the
+                 board's home directory or deletes anything; settings.toml is
+                 only updated in its git_tag value.
 
 To create a installation folder in the source directory for use with wifi/ble-only boards, use:
 

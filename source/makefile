@@ -78,3 +78,5 @@ tag:
 tag_debug:
 	@echo -ne "\nTagging installation (debug).. "
 	@python3 ../scripts/tag_debug.py
+update:
+	@python3 ../scripts/make_update.py
