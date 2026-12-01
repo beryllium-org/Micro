@@ -1,4 +1,4 @@
-from os import system, environ, mkdir, walk
+from os import system, environ, makedirs, walk
 from os import path as ospath
 from filecmp import cmp as fcmp
 from shutil import copy2, rmtree
@@ -69,10 +69,11 @@ for dirpath, dirnames, filenames in walk(srcdir):
             kept += 1
             continue
         try:
-            mkdir(ospath.dirname(d))
-        except FileExistsError:
-            pass
-        copy2(s, d)
+            makedirs(ospath.dirname(d), exist_ok=True)
+            copy2(s, d)
+        except BaseException:
+            system("sync")
+            raise
         updated += 1
         print("Updated: " + ospath.join(rel, fn))
 

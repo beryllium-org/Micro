@@ -36,9 +36,15 @@ def resize(path, before, after, existing):
                     copied = storage["copy"](source, output, cli.term, after)
                     if copied != after:
                         raise OSError("input ended during resize")
-            storage["replace"](path, scratch)
-        finally:
+        except BaseException:
             storage["cleanup"](scratch)
+            raise
+        try:
+            warning = storage["replace"](path, scratch)
+        except OSError as err:
+            raise OSError(f"{err}; replacement data at '{scratch}'")
+        if warning:
+            cli.error(warning)
 
 
 failed = False

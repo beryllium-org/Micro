@@ -1,0 +1,3 @@
+[ EXPRESSION ]
+Evaluate EXPRESSION and return 0 for true or 1 for false.
+The closing ] is required. See help test for supported expressions.

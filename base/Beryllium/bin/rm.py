@@ -4,7 +4,7 @@ vr("verbose", "v" in vr("opts")["o"] or "verbose" in vr("opts")["o"])
 be.api.setvar("return", "0")
 
 try:
-    vr("rd", be.api.fs.getcwd())
+    vr("rd", be.api.fs.cwd_path())
     for pv[get_pid()]["f"] in vr("opts")["aw"]:
         vr("fn", be.api.fs.resolve(vr("f")))
         vr("t", be.api.fs.isdir(vr("f"), rdir=vr("rd")))

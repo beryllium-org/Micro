@@ -192,7 +192,17 @@ with storage["binary_input"](cli, paths[0]) as source:
                 save_line(line)
             close_section(False)
     except BaseException:
+        if out_file is not None:
+            try:
+                close_section(True)
+            except BaseException:
+                pass
         if "k" not in flags:
             for part in range(made):
-                storage["cleanup"](filename(part))
+                try:
+                    storage["cleanup"](filename(part))
+                except BaseException as cleanup_error:
+                    cli.error(
+                        f"csplit: cannot remove '{filename(part)}': {cleanup_error}"
+                    )
         raise

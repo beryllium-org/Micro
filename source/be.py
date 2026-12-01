@@ -914,6 +914,10 @@ class be:
                         return entry[1], within
                 return vfs_flash, native
 
+            def cwd_path() -> str:
+                native, virtual = vr("cwd", pid=0)
+                return "&" + native if virtual is None else virtual
+
             def chdir(target: str) -> None:
                 rootp = pv[0]["root"]
                 cwd = vr("cwd", pid=0)
@@ -1076,9 +1080,10 @@ class be:
                 To be used in the place of "with open()".
                 """
 
-                def __init__(self, fname, mod="r", ctx=None):
+                def __init__(self, fname, mod="r", ctx=None, *, strict=False):
                     self.fn = fname
                     self.mod = mod
+                    self.strict = strict
 
                 def __enter__(self):
                     try:
@@ -1090,7 +1095,11 @@ class be:
                         vfs, pathv = be.api.fs._routed(fname)
                         self.file = vfs.open(pathv, self.mod)
                         return self.file
-                    except (RuntimeError, OSError):
+                    except (RuntimeError, OSError) as exc:
+                        if self.strict:
+                            if isinstance(exc, RuntimeError):
+                                raise OSError(str(exc))
+                            raise
                         self.file = None
                         return None
 
@@ -1606,7 +1615,7 @@ class be:
             )
             if (  # Restore dir
                 be.based.olddir is not None
-            ) and be.based.olddir != be.api.fs.getcwd():
+            ) and be.based.olddir != be.api.fs.cwd_path():
                 be.api.fs.chdir(be.based.olddir)
             gc.collect()
             gc.collect()
@@ -1712,7 +1721,7 @@ class be:
                             linee = linee.strip()
                             be.based.run(linee)
                     if (be.based.olddir is not None) and be.based.olddir != (
-                        be.api.fs.getcwd()
+                        be.api.fs.cwd_path()
                     ):
                         be.api.fs.chdir(be.based.olddir)
                 except OSError:
@@ -1881,7 +1890,7 @@ class be:
                     term.write("^C")
                     if (  # Restore dir
                         be.based.olddir is not None
-                    ) and be.based.olddir != be.api.fs.getcwd():
+                    ) and be.based.olddir != be.api.fs.cwd_path():
                         be.api.fs.chdir(be.based.olddir)
                 except Exception as err:
                     be.based.process_failure(err)
@@ -1924,7 +1933,7 @@ class be:
                     term.write("^C")
                     if (  # Restore dir
                         be.based.olddir is not None
-                    ) and be.based.olddir != be.api.fs.getcwd():
+                    ) and be.based.olddir != be.api.fs.cwd_path():
                         be.api.fs.chdir(be.based.olddir)
                 except Exception as err:
                     be.based.process_failure(err)
@@ -2450,6 +2459,8 @@ class be:
                                                 files = be.api.fs.listdir(dirpart)
                                         except (OSError, IndexError):
                                             pass
+                                    else:
+                                        files = be.api.fs.listdir()
                                     if files is not None:
                                         for i in files:
                                             if i[0].startswith(tofind):

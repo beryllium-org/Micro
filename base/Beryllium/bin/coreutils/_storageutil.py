@@ -52,14 +52,9 @@ class Routed:
     def __enter__(self):
         if self.file is not None:
             return self
-        self.wrapper = be.api.fs.open("&" + self.path, self.mode)
-        self.file = self.wrapper.__enter__()
-        if self.file is None:
-            self.wrapper.__exit__(None, None, None)
-            self.wrapper = None
-            if "x" in self.mode:
-                raise OSError(EEXIST, "file exists", self.path)
-            raise OSError(ENOENT, "no such file or directory", self.path)
+        wrapper = be.api.fs.open("&" + self.path, self.mode, strict=True)
+        self.file = wrapper.__enter__()
+        self.wrapper = wrapper
         return self
 
     def __getattr__(self, name):
@@ -190,18 +185,18 @@ def replace(path, scratch):
     be.api.fs.rename("&" + path, "&" + backup)
     try:
         be.api.fs.rename("&" + scratch, "&" + path)
-    except BaseException:
+    except BaseException as install_error:
         try:
             be.api.fs.rename("&" + backup, "&" + path)
-        except OSError:
+        except OSError as restore_error:
             raise OSError(
-                f"could not restore '{path}'; original retained at '{backup}'"
+                f"install failed for '{path}': {install_error}; could not restore original, retained at '{backup}': {restore_error}"
             )
         raise
     try:
         be.api.fs.remove("&" + backup)
-    except OSError:
-        raise OSError(f"updated '{path}'; previous copy retained at '{backup}'")
+    except OSError as exc:
+        return f"updated '{path}'; previous copy retained at '{backup}': {exc}"
 
 
 class ZeroInput:

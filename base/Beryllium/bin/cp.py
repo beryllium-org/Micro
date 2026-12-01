@@ -3,7 +3,7 @@ vr("opts", be.api.xarg())
 vr("verbose", "v" in vr("opts")["o"] or "verbose" in vr("opts")["o"])
 
 if len(vr("opts")["aw"]) == 2:
-    vr("rd", be.api.fs.getcwd())
+    vr("rd", be.api.fs.cwd_path())
     vr("src", vr("opts")["aw"][0])
     vr("srcisd", be.api.fs.isdir(vr("src"), rdir=vr("rd")))
     vr("dst", vr("opts")["aw"][1])
