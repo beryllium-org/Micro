@@ -2092,7 +2092,7 @@ class be:
                 term.write(
                     f"{colors.magenta_t}Based{colors.endc}: '{executable}': command not found"
                 )
-                be.based.user_vars["return"] = "127"
+                be.based.user_vars["return"] = "1"
 
             if ledmine:
                 be.based.pled = False
@@ -2116,8 +2116,7 @@ class be:
 
             Each line is split by parse_pipes() into segment dicts
             ({"cmd", "redirs", "join"}), run left-to-right honoring
-            "&&" (skip pipeline on failure), "||" (skip pipeline on
-            success), "|" and ";"
+            "&&" (skip on failure), "||" (skip on success), "|" and ";"
             with the user-variable data channels: before each segment
             the driver clears $out and $return; the command may set $out
             (its explicit data output) and $return (its exit code).
@@ -2342,17 +2341,14 @@ class be:
                         # Fetch list of commands
                         seglist = be.based.parse_pipes(command_input)
                         prev = "0"
-                        skip_pipeline = False
                         for idx in range(len(seglist)):
                             if pv[0]["Exit"]:
                                 break
                             segd = seglist[idx]
                             jn = segd["join"]
-                            if jn != "|":
-                                skip_pipeline = (jn == "&&" and prev != "0") or (
-                                    jn == "||" and prev == "0"
-                                )
-                            if skip_pipeline:
+                            if jn == "&&" and prev != "0":
+                                continue
+                            if jn == "||" and prev == "0":
                                 continue
                             be.api.setvar("out", None)
                             be.api.setvar("return", None)
