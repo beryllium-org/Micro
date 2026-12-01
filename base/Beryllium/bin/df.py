@@ -3,6 +3,14 @@ vr("dfr", be.api.fs.statvfs("/"))  # board
 
 vr("opts", be.api.xarg())
 
+# get values in bytes
+vr("free", vr("dfr")[1] * vr("dfr")[3])
+vr("total", vr("dfr")[1] * vr("dfr")[2])
+vr("used", vr("total") - vr("free"))
+
+vr("bs", 2)
+vr("bs_sps", " " * vr("bs"))
+
 
 def human_readable(whatever):
     if whatever < 1024:  # kb
@@ -15,29 +23,19 @@ def human_readable(whatever):
         return f"{int(whatever/1073741824)}G"
 
 
-# get values in bytes
-vr("free", vr("dfr")[1] * vr("dfr")[3])
-vr("total", vr("dfr")[1] * vr("dfr")[2])
-vr("used", vr("total") - vr("free"))
-
-vr("bs", 2)
-vr("bs_sps", " " * vr("bs"))
-
-vr(
-    "vfree",
-    (human_readable(vr("free")) if "h" in vr("opts")["o"] else str(vr("free")))
-    + vr("bs_sps"),
-)
-vr(
-    "vtotal",
-    (human_readable(vr("total")) if "h" in vr("opts")["o"] else str(vr("total")))
-    + vr("bs_sps"),
-)
-vr(
-    "vused",
-    (human_readable(vr("used")) if "h" in vr("opts")["o"] else str(vr("used")))
-    + vr("bs_sps"),
-)
+try:
+    for pv[get_pid()]["df.field"] in ("free", "total", "used"):
+        vr(
+            "v" + vr("df.field"),
+            (
+                human_readable(vr(vr("df.field")))
+                if "h" in vr("opts")["o"]
+                else str(vr(vr("df.field")))
+            )
+            + vr("bs_sps"),
+        )
+finally:
+    del human_readable
 vr("vperc", (str(int(vr("used") * 100 / vr("total"))) + "%"))
 
 vr("tl", len(vr("vtotal")[: -vr("bs")]))
@@ -85,4 +83,3 @@ term.write(
 )
 
 be.api.setvar("return", "0")
-del human_readable

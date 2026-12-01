@@ -23,7 +23,7 @@ FORMATS = {
 }
 
 
-def basen(cli, args, storage):
+if cli.name == "basenc" or cli.name in FORMATS:
     aliases = {
         "--decode": "-d",
         "--ignore-garbage": "-i",
@@ -213,7 +213,7 @@ def basen(cli, args, storage):
     utf8_pending = b""
 
     def text_output(data):
-        nonlocal utf8_pending
+        global utf8_pending
         data = utf8_pending + data
         index = 0
         while index < len(data):
@@ -246,17 +246,20 @@ def basen(cli, args, storage):
     with storage["binary_input"](cli, path) as source:
         if "o" in options:
             dest = storage["absolute"](cli.api.fs, options["o"][-1])
-            with storage["Writable"](dest):
-                output = open(dest, "xb")
-                try:
-                    with output:
-                        transform(source, lambda data: storage["write"](output, data))
-                except BaseException:
+            created = False
+            try:
+                with storage["file_open"](dest, "xb") as output:
+                    created = True
+                    transform(source, lambda data: storage["write"](output, data))
+            except BaseException:
+                if created:
                     storage["cleanup"](dest)
-                    raise
+                raise
         elif decode:
             transform(source, text_output)
             if utf8_pending:
                 raise ValueError("decoded output is not UTF-8; use -o FILE")
         else:
             transform(source, lambda data: cli.term.nwrite(bytes(data).decode("utf-8")))
+else:
+    raise ValueError(f"unknown encoding '{cli.name}'")

@@ -37,6 +37,11 @@ def mk_scripts(files: list) -> None:
     strap = autogen_msg
     uninst = autogen_msg
 
+    if any(i.startswith("/bin/coreutils/") for i in files):
+        inst += 'if be.api.fs.isdir("/bin/coreutils") != 1:\n'
+        inst += '    be.api.fs.mkdir("/bin/coreutils")\n'
+        strap += 'makedirs(path.join(root, "bin/coreutils"), exist_ok=True)\n'
+
     sent_rml = False
 
     for i in files:
@@ -55,6 +60,10 @@ def mk_scripts(files: list) -> None:
 
     if sent_rml:
         uninst += '")\n'
+
+    if any(i.startswith("/bin/coreutils/") for i in files):
+        uninst += 'if be.api.fs.isdir("/bin/coreutils") == 1 and not be.api.fs.listdir("/bin/coreutils"):\n'
+        uninst += '    be.api.fs.rmdir("/bin/coreutils")\n'
 
     signoff = 'be.api.setvar("return", "0")\n'
     inst += signoff

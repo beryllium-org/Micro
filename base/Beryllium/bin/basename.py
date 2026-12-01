@@ -20,7 +20,10 @@ else:
         if vr("kv")[0] == "suffix" and len(vr("kv")) > 1:
             vr("svals", vr("svals") + [vr("kv")[1]])
             vr("suf", vr("kv")[1])
-    vr("names", [w for w in vr("opts")["aw"] if w not in vr("svals")])
+    vr("names", [])
+    for pv[get_pid()]["word"] in vr("opts")["aw"]:
+        if vr("word") not in vr("svals"):
+            vra("names", vr("word"))
     if "a" not in vr("flags") and len(vr("names")) > 1:
         # Second positional operand is the suffix; only the first is a name.
         vr("suf", vr("names")[1])

@@ -1,12 +1,21 @@
 rename_process("grep")
-import re
+import re as _grep_re
+
+try:
+    vr("grep.re", _grep_re)
+finally:
+    del _grep_re
 
 vr("opts", be.api.xarg())
 
 if "e" in vr("opts")["o"]:
     vr("pat_val", vr("opts")["o"]["e"])
     if isinstance(vr("pat_val"), (list, tuple)):
-        vr("pattern", "|".join([str(p) for p in pat_val if p is not None]))
+        vr("patterns", [])
+        for pv[get_pid()]["candidate"] in vr("pat_val"):
+            if vr("candidate") is not None:
+                vra("patterns", str(vr("candidate")))
+        vr("pattern", "|".join(vr("patterns")))
     else:
         vr("pattern", str(vr("pat_val")))
     vr("files", vr("opts")["w"])
@@ -43,8 +52,8 @@ if vr("in_in") is not None and len(vr("opts")["w"]) <= 1:
         if vr("plines")[-1] == "":
             vr("plines", vr("plines")[:-1])
         vr("count", 0)
-        for pv[get_pid()]["i"], line in enumerate(vr("plines")):
-            vr("match_obj", re.search(vr("pattern"), line))
+        for pv[get_pid()]["i"], pv[get_pid()]["line"] in enumerate(vr("plines")):
+            vr("match_obj", vr("grep.re").search(vr("pattern"), vr("line")))
 
             if (vr("match_obj") and not vr("is_inv")) or (
                 not vr("match_obj") and vr("is_inv")
@@ -55,23 +64,29 @@ if vr("in_in") is not None and len(vr("opts")["w"]) <= 1:
                     vr("prefix", "")
                     if vr("is_ln"):
                         vr("prefix", str(pv[get_pid()]["i"] + 1) + ":")
-                    term.nwrite(vr("prefix") + line + "\n")
+                    term.nwrite(vr("prefix") + vr("line") + "\n")
         if vr("is_cnt"):
             term.write(str(vr("count")))
 
-for fpath in vr("files"):
+for pv[get_pid()]["fpath"] in vr("files"):
     try:
-        vr("display_name", fpath)
-        if "/" in fpath:
-            vr("parts", fpath.split("/"))
+        vr("display_name", vr("fpath"))
+        if "/" in vr("fpath"):
+            vr("parts", vr("fpath").split("/"))
             vr("display_name", "/" + vr("parts")[-1])
 
         vr("count", 0)
 
-        with be.api.fs.open(fpath) as fobj:
-            vr("lines", fobj.readlines())
-            for i, line in enumerate(vr("lines")):
-                vr("match_obj", re.search(vr("pattern"), line))
+        with be.api.fs.open(vr("fpath")) as pv[get_pid()]["fobj"]:
+            if vr("fobj") is None:
+                raise OSError("cannot open file")
+            vr("i", 0)
+            while True:
+                vr("line", vr("fobj").readline())
+                if not vr("line"):
+                    break
+                vrp("i")
+                vr("match_obj", vr("grep.re").search(vr("pattern"), vr("line")))
 
                 if (vr("match_obj") and not vr("is_inv")) or (
                     not vr("match_obj") and vr("is_inv")
@@ -79,18 +94,23 @@ for fpath in vr("files"):
                     if vr("is_cnt"):
                         vr("count", vr("count") + 1)
                     else:
-                        vr("ln", str(i + 1))
+                        vr("ln", str(vr("i")))
                         vr("prefix", "")
                         if vr("is_ln"):
                             vr("prefix", vr("ln") + ":")
                         term.nwrite(
-                            "{}:{}{}".format(vr("display_name"), vr("prefix"), line)
+                            "{}:{}{}".format(
+                                vr("display_name"), vr("prefix"), vr("line")
+                            )
                         )
 
         if vr("is_cnt") and vr("count") > 0:
             term.write("{}:{}\n".format(vr("display_name"), str(vr("count"))))
 
-    except Exception as e:
-        term.write("grep: " + fpath + ": No such file or not readable\n")
-
-del re
+    except OSError as _grep_error:
+        try:
+            term.write("grep: " + vr("fpath") + ": " + str(_grep_error) + "\n")
+        finally:
+            del _grep_error
+    finally:
+        pv[get_pid()].pop("fobj", None)

@@ -9,6 +9,14 @@ def text_lines(text):
         start = stop + 1
 
 
+def file_lines(file):
+    while True:
+        line = file.readline()
+        if not line:
+            break
+        yield line
+
+
 def line_text(line):
     return line[:-1] if line.endswith("\n") else line
 
@@ -72,7 +80,7 @@ class Inputs:
                 self.contexts.append(context)
                 if file is None:
                     raise OSError(f"cannot open '{path}'")
-                sources.append(file)
+                sources.append(file if "b" in self.mode else file_lines(file))
             return sources
         except BaseException:
             self.__exit__(None, None, None)
@@ -152,22 +160,73 @@ def ordered(rows, path, key):
         yield key(row), row
 
 
-def run(be, terminal, implementation, helpers=None):
-    args = be.based.lex(be.api.getvar("argj"))
-    command = TextCommand(be, terminal, args[0])
-    be.api.setvar("return", "1")
+class CommandExit(Exception):
+    pass
+
+
+def run_stage(spec):
+    # Subscripts share the interpreter namespace; stages only write into scope.
+    scope = {
+        "be": be,
+        "pv": pv,
+        "term": term,
+        "colors": colors,
+        "gc": gc,
+        "vr": vr,
+        "vra": vra,
+        "vrp": vrp,
+        "vrd": vrd,
+        "get_pid": get_pid,
+        "rename_process": rename_process,
+        "CommandExit": CommandExit,
+    }
+    library = None
     try:
-        if args[1:] == ["--help"] or (args[1:] == ["-h"] and command.name != "du"):
-            name = "test" if command.name == "[" else command.name
-            path = f"/usr/share/help/{name}.txt"
-            with command.inputs([path]) as sources:
-                for line in sources[0]:
-                    terminal.nwrite(line)
-            status = 0
+        if isinstance(spec, str):
+            try:
+                library = {"be": be, "pv": pv, "term": term}
+                exec(be.api.code_load("/bin/coreutils/_scriptutil.py"), library)
+                scope["expand"] = library["expand"]
+                scope["TextCommand"] = TextCommand
+                exec(be.api.code_load("/bin/coreutils/" + spec), scope)
+            except CommandExit:
+                pass
         else:
-            context = globals() if helpers is None else helpers
-            status = implementation(command, args[1:], context)
-    except (OSError, ValueError) as error:
-        command.error(error)
-    else:
-        be.api.setvar("return", str(status or 0))
+            words = be.based.lex(be.api.getvar("argj"))
+            command = TextCommand(be, term, words[0])
+            args = words[1:]
+            try:
+                if args == ["--help"] or (args == ["-h"] and command.name != "du"):
+                    name = "test" if command.name == "[" else command.name
+                    with command.inputs([f"/usr/share/help/{name}.txt"]) as sources:
+                        for line in sources[0]:
+                            term.nwrite(line)
+                    status = 0
+                else:
+                    helpers = globals()
+                    if len(spec) > 1:
+                        library = {"be": be, "pv": pv, "term": term}
+                        exec(be.api.code_load("/bin/coreutils/" + spec[1]), library)
+                        helpers = library
+                    scope.update(
+                        {
+                            "cli": command,
+                            "args": args,
+                            "helper": helpers,
+                            "helpers": helpers,
+                            "script": helpers,
+                            "storage": helpers,
+                        }
+                    )
+                    exec(be.api.code_load("/bin/coreutils/" + spec[0]), scope)
+                    status = scope.get("_command_status", 0)
+            except CommandExit as result:
+                status = result.args[0] if result.args else 0
+            except (OSError, ValueError) as error:
+                command.error(error)
+                status = 1
+            be.api.setvar("return", str(status or 0))
+    finally:
+        scope.clear()
+        if library is not None:
+            library.clear()

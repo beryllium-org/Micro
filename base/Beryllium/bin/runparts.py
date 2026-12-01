@@ -6,8 +6,10 @@ for pv[get_pid()]["i"] in vr("opts")["w"]:
         be.api.setvar("return", "1")
         break
     # fs.listdir yields [name, type, ...] records, not bare names.
-    vr("drl", [j[0] for j in be.api.fs.listdir(vr("i"))])
-    pv[get_pid()]["drl"].sort()
+    vr("drl", [])
+    for pv[get_pid()]["entry"] in be.api.fs.listdir(vr("i")):
+        vra("drl", vr("entry")[0])
+    vr("drl").sort()
     for pv[get_pid()]["j"] in vr("drl"):
         if vr("j").endswith(".py"):
             be.based.command.fpexec(vr("i") + "/" + vr("j"))

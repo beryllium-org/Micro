@@ -1,43 +1,42 @@
 rename_process("cat")
-
-
-def concatenate():
-    # helper must be exec'd inside this function: fpexec's bare exec() gives
-    # scripts a throwaway locals scope, so top-level assignments are invisible
-    # to functions (their globals are the be module namespace).
-    helper = {"be": be, "pv": pv, "term": term}
-    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
-    expand = helper["expand"]
-    prefix = f"{colors.blue_t}cat{colors.endc}"
-    paths = be.based.lex(be.api.getvar("argj"))[1:]
-    if "--" in paths:
-        # only the first -- ends options; later ones are operands
-        paths.pop(paths.index("--"))
-    failed = False
-    for path in paths or ["-"]:
-        path = expand(path)
-        if path == "-":
-            data = be.api.getvar("in")
-            if data is None:
-                be.based.error(9, prefix=prefix)
-                failed = True
+vr("cat.helper", {"be": be, "pv": pv, "term": term})
+try:
+    exec(be.api.code_load("/bin/coreutils/_scriptutil.py"), vr("cat.helper"))
+    vr("cat.prefix", f"{colors.blue_t}cat{colors.endc}")
+    vr("cat.paths", be.based.lex(be.api.getvar("argj"))[1:])
+    if "--" in vr("cat.paths"):
+        vr("cat.paths").remove("--")
+    be.api.setvar("return", "0")
+    for pv[get_pid()]["cat.path"] in vr("cat.paths") or ["-"]:
+        vr("cat.path", vr("cat.helper")["expand"](vr("cat.path")))
+        if vr("cat.path") == "-":
+            vr("cat.data", be.api.getvar("in"))
+            if vr("cat.data") is None:
+                be.based.error(9, prefix=vr("cat.prefix"))
+                be.api.setvar("return", "1")
             else:
-                term.nwrite(data)
-        elif not path:
-            be.based.error(4, path, prefix=prefix)
-            failed = True
+                term.nwrite(vr("cat.data"))
+        elif not vr("cat.path"):
+            be.based.error(4, vr("cat.path"), prefix=vr("cat.prefix"))
+            be.api.setvar("return", "1")
         else:
             try:
-                source = be.api.fs.open(path, "r")
-                if source is None:
-                    raise OSError
-                with source:
-                    for line in source:
-                        term.nwrite(line)
+                with be.api.fs.open(vr("cat.path")) as pv[get_pid()]["cat.file"]:
+                    if vr("cat.file") is None:
+                        raise OSError("cannot open file")
+                    while True:
+                        vr("cat.data", vr("cat.file").readline())
+                        if not vr("cat.data"):
+                            break
+                        term.nwrite(vr("cat.data"))
             except OSError:
-                be.based.error(4, path, prefix=prefix)
-                failed = True
-    be.api.setvar("return", "1" if failed else "0")
-
-
-concatenate()
+                be.based.error(4, vr("cat.path"), prefix=vr("cat.prefix"))
+                be.api.setvar("return", "1")
+finally:
+    vr("cat.helper").clear()
+    pv[get_pid()].pop("cat.helper", None)
+    pv[get_pid()].pop("cat.prefix", None)
+    pv[get_pid()].pop("cat.paths", None)
+    pv[get_pid()].pop("cat.path", None)
+    pv[get_pid()].pop("cat.file", None)
+    pv[get_pid()].pop("cat.data", None)

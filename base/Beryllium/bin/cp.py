@@ -44,7 +44,7 @@ if len(vr("opts")["aw"]) == 2:
             )
             gc.collect()
             gc.collect()
-    elif vr("srcisd") is 0 and vr("dstisd") is 1:
+    elif vr("srcisd") == 0 and vr("dstisd") == 1:
         if vr("verbose"):
             term.write(vr("src") + " -> " + vr("dst"))
         with be.api.fs.open(vr("src"), "rb") as pv[get_pid()]["srcf"]:

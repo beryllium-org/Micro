@@ -7,8 +7,9 @@ for pv[get_pid()]["manpage"] in vr("manls"):
         vr("manpages").add(vr("manpage")[0][:-4])
 
 vr("opts", be.api.xarg())
+be.api.setvar("return", "0")
 
-if len(vr("opts")["w"]) is 1:
+if len(vr("opts")["w"]) == 1:
     vr("page_dayo", vr("opts")["w"][0])
     if vr("page_dayo") in vr("manpages"):
         be.based.run(
@@ -22,5 +23,3 @@ if len(vr("opts")["w"]) is 1:
 else:
     be.based.error(9)
     be.api.setvar("return", "1")
-
-be.api.setvar("return", "0")
