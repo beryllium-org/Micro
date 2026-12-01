@@ -88,6 +88,7 @@ def b2sum(cli, args, storage):
         try:
             if "c" in flags:
                 count = 0
+                mismatches = 0
                 with cli.inputs([path]) as inputs:
                     for line in inputs[0]:
                         line = line.rstrip("\r\n")
@@ -114,12 +115,19 @@ def b2sum(cli, args, storage):
                                 match = digest(source, len(expected) // 2) == expected
                             cli.term.write(f"{name}: {'OK' if match else 'FAILED'}")
                             failed = failed or not match
+                            if not match:
+                                mismatches += 1
                         except (OSError, ValueError) as err:
                             cli.error(f"{name}: {err}")
                             failed = True
                 if not count:
                     cli.error(f"{path}: no checksum records")
                     failed = True
+                if mismatches:
+                    cli.error(
+                        f"WARNING: {mismatches} computed checksum"
+                        f"{'s' if mismatches != 1 else ''} did NOT match"
+                    )
             else:
                 if path == "-" and stdin_used:
                     from io import BytesIO

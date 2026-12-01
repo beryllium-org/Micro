@@ -5,9 +5,12 @@ block size, block counts, and maximum name length.
 
   -c   Format output with the conversions below.
 
-File conversions are %n (name), %s (bytes), %F (type), %y (modified
-date), and %Y (modified timestamp). Filesystem conversions are
-%n (name), %S (block size), %b (blocks), %f (free blocks), %a
-(available blocks), and %l (maximum name length). %% prints a percent.
+File conversions are %n (name), %i (inode), %a (access mode in
+octal), %b (blocks of 512 bytes), %h (hard links), %s (bytes), %F
+(type), %y (modified date), and %Y (modified timestamp).
+Filesystem conversions are %n (name), %S (block size), %b
+(blocks), %f (free blocks), %a (available blocks), and %l
+(maximum name length). %% prints a percent. Unavailable or
+unknown conversions print ? like GNU stat.
 
 Use --help to display this help.

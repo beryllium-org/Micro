@@ -34,7 +34,8 @@ def numfmt(cli, args, helpers):
         raise ValueError("unknown rounding mode")
     padding = int(options.get("padding", "0"))
     suffix = options.get("suffix", "")
-    prefixes = "KMGTPEZY"
+    # GNU prints lowercase SI kilo ('k'); uppercase 'K' is IEC-only.
+    prefixes = "kmgtpezy" if destination == "si" else "KMGTPEZY"
 
     def rounded(numerator, denominator, negative):
         value, rest = divmod(numerator, denominator)
@@ -65,7 +66,7 @@ def numfmt(cli, args, helpers):
         scale = 10**places
         value = int("".join(number))
         if unit:
-            power = prefixes.find(unit[:1].upper()) + 1
+            power = "KMGTPEZY".find(unit[:1].upper()) + 1
             if not power or source == "none":
                 raise ValueError(f"invalid number suffix '{unit}'")
             if unit[1:] == "i" and source in ("auto", "iec-i"):
@@ -113,19 +114,19 @@ def numfmt(cli, args, helpers):
         space = " " * max(0, abs(padding) - len(text))
         return space + text if padding >= 0 else text + space
 
-    failed = False
-
+    # GNU numfmt aborts at the first invalid value and exits 2.
     def write(number, before="", after=""):
-        nonlocal failed
         try:
             cli.term.write(before + convert(number) + after)
         except ValueError as err:
             cli.error(err)
-            failed = True
+            return False
+        return True
 
     if values:
         for value in values:
-            write(value)
+            if not write(value):
+                return 2
     else:
         with cli.inputs(["-"]) as inputs:
             for line in inputs[0]:
@@ -139,8 +140,11 @@ def numfmt(cli, args, helpers):
                 end = 0
                 while end < len(content) and not content[end].isspace():
                     end += 1
-                write(content[:end], line[: len(line) - len(content)], content[end:])
-    return int(failed)
+                if not write(
+                    content[:end], line[: len(line) - len(content)], content[end:]
+                ):
+                    return 2
+    return 0
 
 
 helper = {}

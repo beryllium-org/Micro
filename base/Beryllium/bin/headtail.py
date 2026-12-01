@@ -5,6 +5,9 @@ def select_lines():
     prefix = f"{colors.blue_t}{name}{colors.endc}"
     be.api.setvar("return", "1")
 
+    helper = {"be": be, "pv": pv, "term": term}
+    exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+    expand = helper["expand"]
     limit = 10
     paths = []
     options = True
@@ -21,6 +24,9 @@ def select_lines():
                 count = next(operands, "")
             elif arg.startswith("-n"):
                 count = arg[2:]
+            elif arg[1:2].isdigit():
+                # GNU shorthand: head -N / tail -N means -n N
+                count = arg[1:]
             elif arg.startswith("--lines="):
                 count = arg.split("=", 1)[1]
             else:
@@ -37,7 +43,7 @@ def select_lines():
                 term.write(f"{prefix}: invalid line count '{count}'")
                 return
         else:
-            paths.append(be.api.adv_input(arg[1:]) if arg.startswith("$") else arg)
+            paths.append(expand(arg))
 
     def stdin_lines(data):
         lines = data.split("\n")
@@ -92,9 +98,10 @@ def select_lines():
             failed = True
         else:
             try:
-                with be.api.fs.open(path, "r") as source:
-                    if source is None:
-                        raise OSError
+                source = be.api.fs.open(path, "r")
+                if source is None:
+                    raise OSError
+                with source:
                     write_input(path, source)
             except OSError:
                 be.based.error(4, path, prefix=prefix)

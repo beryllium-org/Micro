@@ -147,13 +147,9 @@ class TextCommand:
 
 
 def ordered(rows, path, key):
-    last = None
+    """Yield (key, row) pairs; GNU never aborts on unsorted input here."""
     for row in rows:
-        value = key(row)
-        if last is not None and last > value:
-            raise ValueError(f"'{path}' is not sorted")
-        last = value
-        yield value, row
+        yield key(row), row
 
 
 def run(be, terminal, implementation, helpers=None):

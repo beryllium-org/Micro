@@ -24,17 +24,23 @@ def tac(cli, args, helper):
         if pending or trailing:
             cli.term.nwrite((pending + trailing).decode("utf-8"))
 
+    failed = False
     stdin_used = False
     for path in paths or ["-"]:
-        if path == "-":
-            if not stdin_used:
-                lines = list(helper["text_lines"](cli.stdin()))
-                for line in reversed(lines):
-                    cli.term.nwrite(line)
-                stdin_used = True
-        else:
-            with cli.inputs([path], "rb") as sources:
-                reverse_file(sources[0])
+        try:
+            if path == "-":
+                if not stdin_used:
+                    lines = list(helper["text_lines"](cli.stdin()))
+                    for line in reversed(lines):
+                        cli.term.nwrite(line)
+                    stdin_used = True
+            else:
+                with cli.inputs([path], "rb") as sources:
+                    reverse_file(sources[0])
+        except OSError as err:
+            cli.error(f"{path}: {err}")
+            failed = True
+    return int(failed)
 
 
 helper = {}

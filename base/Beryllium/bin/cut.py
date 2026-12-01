@@ -1,5 +1,9 @@
 rename_process("cut")
 
+helper = {"be": be, "pv": pv, "term": term}
+exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+expand = helper["expand"]
+
 
 def cut():
     prefix = f"{colors.blue_t}cut{colors.endc}"
@@ -40,9 +44,9 @@ def cut():
             be.based.error(1, prefix=prefix)
             return
         else:
-            operands.append(be.api.adv_input(arg[1:]) if arg.startswith("$") else arg)
+            operands.append(expand(arg))
 
-    if not selection or len(operands) > 1 or len(delimiter) != 1:
+    if not selection or len(delimiter) != 1:
         be.based.error(1, prefix=prefix)
         return
 
@@ -84,22 +88,34 @@ def cut():
                         break
             term.write((delimiter if mode == "-f" else "").join(selected))
 
-    if operands and operands[0] != "-":
-        with be.api.fs.open(operands[0], "r") as source:
-            if source is None:
-                be.based.error(4, operands[0], prefix=prefix)
-                return
-            write_lines(source)
-    else:
-        data = be.api.getvar("in")
-        if data is None:
-            be.based.error(9, prefix=prefix)
-            return
-        lines = data.split("\n")
-        if lines[-1] == "":
-            lines.pop()
-        write_lines(lines)
-    be.api.setvar("return", "0")
+    failed = False
+    for path in operands or ["-"]:
+        if path == "-":
+            data = be.api.getvar("in")
+            if data is None:
+                be.based.error(9, prefix=prefix)
+                failed = True
+                continue
+            lines = data.split("\n")
+            if lines[-1] == "":
+                lines.pop()
+            write_lines(lines)
+        elif not path:
+            be.based.error(4, path, prefix=prefix)
+            failed = True
+            continue
+        else:
+            try:
+                source = be.api.fs.open(path, "r")
+                if source is None:
+                    raise OSError
+                with source:
+                    write_lines(source)
+            except OSError:
+                be.based.error(4, path, prefix=prefix)
+                failed = True
+                continue
+    be.api.setvar("return", "1" if failed else "0")
 
 
 be.api.setvar("return", "1")

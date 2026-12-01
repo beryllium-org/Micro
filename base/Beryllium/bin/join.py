@@ -20,10 +20,19 @@ def join(cli, args, helper):
     if any(side not in ("1", "2") for side in unpaired):
         raise ValueError("-a and -v expect '1' or '2'")
 
-    def fields(source):
+    def fields(source, index, path):
+        number = 0
+        last = None
         for line in source:
-            line = helper["line_text"](line)
-            yield line.split(delimiter)
+            number += 1
+            text = helper["line_text"](line)
+            row = text.split(delimiter)
+            value = key(row, index)
+            if last is not None and last > value:
+                disorder.append(True)
+                cli.term.write(f"join: {path}:{number}: is not sorted: {text}")
+            last = value
+            yield row
 
     def key(fields, index):
         return fields[index] if index < len(fields) else ""
@@ -36,13 +45,15 @@ def join(cli, args, helper):
         items.extend(right[right_field + 1 :])
         cli.term.write(separator.join(items))
 
-    ordered = helper["ordered"]
+    disorder = []
     with cli.inputs(paths) as sources:
-        left_rows = ordered(
-            fields(sources[0]), paths[0], lambda row: key(row, left_field)
+        left_rows = (
+            (key(row, left_field), row)
+            for row in fields(sources[0], left_field, paths[0])
         )
-        right_rows = ordered(
-            fields(sources[1]), paths[1], lambda row: key(row, right_field)
+        right_rows = (
+            (key(row, right_field), row)
+            for row in fields(sources[1], right_field, paths[1])
         )
         left = next(left_rows, None)
         right = next(right_rows, None)
@@ -70,6 +81,9 @@ def join(cli, args, helper):
                     for row in matching_right:
                         write(match, left[1], row)
                     left = next(left_rows, None)
+    if disorder:
+        cli.term.write("join: input is not in sorted order")
+    return 1 if disorder else 0
 
 
 helper = {}

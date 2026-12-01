@@ -5,8 +5,11 @@ def realpath(cli, args, storage):
     from os import stat
 
     flags, _, paths = cli.options(args, flags="em")
-    if not paths or ("e" in flags and "m" in flags):
-        raise ValueError("expected a path and at most one of -e or -m")
+    if not paths:
+        raise ValueError("expected a path")
+    if "e" in flags and "m" in flags:
+        # GNU accepts both -e and -m; the later flag wins.
+        flags = flags[-1:]
     root = vr("root", pid=0)
     failed = False
     for path in paths:

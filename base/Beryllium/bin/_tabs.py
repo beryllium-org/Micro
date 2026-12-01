@@ -4,15 +4,23 @@ rename_process(be.based.lex(be.api.getvar("argj"))[0])
 def tabs(cli, args, helpers):
     convert = cli.name == "expand"
     normalized = []
-    for arg in args:
-        if arg == "--first-only":
-            normalized.append("-i" if convert else "-I")
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--initial" and convert:
+            normalized.append("-i")
+        elif arg == "--first-only" and not convert:
+            normalized.append("-I")
         elif arg == "--all" and not convert:
             normalized.append("-a")
         elif arg.startswith("--tabs="):
             normalized.extend(("-t", arg.split("=", 1)[1]))
+        elif arg == "--tabs" and index + 1 < len(args):
+            normalized.extend(("-t", args[index + 1]))
+            index += 1
         else:
             normalized.append(arg)
+        index += 1
     flags, options, paths = cli.options(
         normalized, flags="i" if convert else "aI", values="t"
     )

@@ -9,4 +9,5 @@ DESCRIPTION
     With no FILE, or when FILE is -, read piped input.
     
     -n N, --lines=N    Print at most N lines.
+    -N                Same as -n N.
     -h, --help        Display this help.

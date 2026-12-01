@@ -10,7 +10,6 @@ def od(cli, args, storage):
     quantity = storage["quantity"]
     skip = quantity(options.get("j", ["0"])[-1])
     remaining = quantity(options["N"][-1]) if "N" in options else None
-    width = quantity(options.get("w", ["16"])[-1])
     named = (
         "nul",
         "soh",
@@ -78,47 +77,74 @@ def od(cli, args, storage):
             else:
                 raise ValueError(f"unsupported output format '{spec}'")
             formats.append((kind, size))
-    if not 1 <= width <= 64 or any(width % size for _, size in formats):
-        raise ValueError("width must be 1–64 and a multiple of each data unit")
 
-    def fields(row, kind, size):
-        values = []
-        for start in range(0, len(row), size):
-            byte = row[start]
-            if kind == "a":
-                byte &= 127
-                if byte < 32:
-                    value = named[byte]
-                else:
-                    value = {32: "sp", 127: "del"}.get(byte, chr(byte))
-                token = "%3s" % value
-            elif kind == "c":
-                value = escapes.get(byte)
-                if value is None:
-                    value = chr(byte) if 32 <= byte < 127 else "%03o" % byte
-                token = "%3s" % value
-            else:
-                value = 0
-                for index in range(start + size - 1, start - 1, -1):
-                    value = (value << 8) | (row[index] if index < len(row) else 0)
-                if kind == "x":
-                    token = ("%0" + str(size * 2) + "x") % value
-                elif kind == "o":
-                    token = ("%0" + str((size * 8 + 2) // 3) + "o") % value
-                else:
-                    digits = {1: 3, 2: 5, 4: 10}[size]
-                    if kind == "d":
-                        digits += 1
-                        if value & (1 << (size * 8 - 1)):
-                            value -= 1 << (size * 8)
-                    token = ("%" + str(digits) + "d") % value
-            values.append(token)
-        return " " + " ".join(values)
+    def gcd(a, b):
+        while b:
+            a, b = b, a % b
+        return a
 
-    offset = 0
-    previous = None
-    abbreviated = False
-    offset_format = offsets[radix]
+    lcm = 1
+    for _, size in formats:
+        lcm = lcm * size // gcd(lcm, size)
+    if "w" in options:
+        width = quantity(options["w"][-1])
+        if width < 1:
+            raise ValueError(f"invalid -w argument '{options['w'][-1]}'")
+    else:
+        width = 16
+    if width % lcm:
+        cli.error(f"warning: invalid width {width}; using {lcm} instead")
+        width = lcm
+
+    # Each format spans the same total width; excess padding is spread
+    # evenly over its fields, as GNU od does.
+    layouts = []
+    span = 0
+    for kind, size in formats:
+        count = width // size
+        if kind in "ac":
+            field_width = 3
+        elif kind == "x":
+            field_width = size * 2
+        elif kind == "o":
+            field_width = (size * 8 + 2) // 3
+        else:
+            field_width = {1: 3, 2: 5, 4: 10}[size] + (kind == "d")
+        span = max(span, (field_width + 1) * count)
+        layouts.append([kind, size, count, field_width])
+    for entry in layouts:
+        entry.append(span - entry[3] * entry[2])
+
+    def pad_at(fields, index, pad):
+        return pad // fields * index + pad % fields * index // fields
+
+    def token(row, start, kind, size):
+        byte = row[start]
+        if kind == "a":
+            byte &= 127
+            if byte < 32:
+                return named[byte]
+            return {32: "sp", 127: "del"}.get(byte, chr(byte))
+        if kind == "c":
+            value = escapes.get(byte)
+            if value is None:
+                return chr(byte) if 32 <= byte < 127 else "%03o" % byte
+            return value
+        value = 0
+        for index in range(start + size - 1, start - 1, -1):
+            value = (value << 8) | (row[index] if index < len(row) else 0)
+        if kind == "x":
+            return ("%0" + str(size * 2) + "x") % value
+        if kind == "o":
+            return ("%0" + str((size * 8 + 2) // 3) + "o") % value
+        if kind == "u":
+            return "%d" % value
+        if value & (1 << (size * 8 - 1)):
+            value -= 1 << (size * 8)
+        return "%d" % value
+
+    blank = offsets[radix] % 0 if offsets[radix] else ""
+    indent = " " * len(blank)
 
     def show(row, offset):
         nonlocal previous, abbreviated
@@ -127,12 +153,26 @@ def od(cli, args, storage):
                 cli.term.write("*")
                 abbreviated = True
             return
-        lead = offset_format % offset if offset_format else ""
-        for kind, size in formats:
-            cli.term.write(lead + fields(row, kind, size))
-            lead = " " * len(lead)
+        lead = offsets[radix] % offset if offsets[radix] else ""
+        for kind, size, count, field_width, pad in layouts:
+            line = lead
+            for rank, start in enumerate(range(0, len(row), size), 1):
+                spot = count - rank + 1
+                pitch = (
+                    pad_at(count, spot, pad)
+                    - pad_at(count, spot - 1, pad)
+                    + field_width
+                )
+                text = token(row, start, kind, size)
+                line += " " * (pitch - len(text)) + text
+            cli.term.write(line)
+            lead = indent
         previous = row
         abbreviated = False
+
+    offset = 0
+    previous = None
+    abbreviated = False
 
     pending = b""
     stdin_used = False
@@ -174,8 +214,8 @@ def od(cli, args, storage):
     if pending:
         show(pending, offset)
         offset += len(pending)
-    if offset_format:
-        cli.term.write(offset_format % offset)
+    if offsets[radix]:
+        cli.term.write(offsets[radix] % offset)
 
 
 storage = {}

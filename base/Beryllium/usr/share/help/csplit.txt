@@ -2,9 +2,9 @@ Usage: csplit [-ksz] [-f PREFIX] [-n DIGITS] INPUT PATTERN...
 
 Create numbered sections of INPUT. Use - for piped input. A positive
 line number starts the next section at that line. /REGEX/ begins the
-next section at a match; %REGEX% drops the preceding section. A
-nonnegative offset may follow a regex. Append {N} to repeat a pattern
-N more times, or {*} to repeat a nonsuppressing pattern to end of input.
+next section at a match; %REGEX% drops the preceding section. An offset,
+including a negative one, may follow a regex. Append {N} to repeat a
+pattern N more times, or {*} to repeat a pattern to end of input.
 
 Use -f to change the default xx prefix, -n for suffix width, -s to
 suppress byte counts, -z to omit empty sections, and -k to keep

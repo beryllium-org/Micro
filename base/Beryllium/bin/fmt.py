@@ -27,8 +27,9 @@ def fmt(cli, args, helpers):
                     cli.term.write(line)
                     line = ""
                 indent = prefix
+                goal = width * 93 // 100  # GNU fmt fills to ~93% (LEEWAY)
                 for word in words:
-                    if line and len(line) + 1 + len(word) > width:
+                    if line and len(line) + 1 + len(word) > goal:
                         cli.term.write(line)
                         line = ""
                     line = line + " " + word if line else indent + word

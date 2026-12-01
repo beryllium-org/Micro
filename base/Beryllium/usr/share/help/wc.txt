@@ -6,4 +6,6 @@ FILE is -, read piped input. A final line without a newline is counted.
   -l          print the line count
   -w          print the word count
   -c          print the byte count
+  -m          print the character count (UTF-8 aware)
+  -L          print the length of the longest line, in bytes
   -h, --help  display this help

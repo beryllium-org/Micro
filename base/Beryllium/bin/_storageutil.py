@@ -84,19 +84,33 @@ class Writable:
 
 
 def quantity(text):
+    # GNU accepts lowercase suffixes (dd bs=1k, split -b1k); kB=1000, KiB=1024.
     suffixes = {
         "": 1,
         "B": 1,
         "K": 1024,
         "M": 1024**2,
         "G": 1024**3,
+        "T": 1024**4,
+        "P": 1024**5,
+        "E": 1024**6,
         "KiB": 1024,
         "MiB": 1024**2,
         "GiB": 1024**3,
+        "TiB": 1024**4,
+        "PiB": 1024**5,
+        "EiB": 1024**6,
         "kB": 1000,
         "KB": 1000,
         "MB": 1000**2,
         "GB": 1000**3,
+        "TB": 1000**4,
+        "k": 1024,
+        "m": 1024**2,
+        "g": 1024**3,
+        "t": 1024**4,
+        "p": 1024**5,
+        "e": 1024**6,
     }
     digits = 0
     while digits < len(text) and text[digits] in "0123456789":

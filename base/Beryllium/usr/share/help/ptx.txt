@@ -5,7 +5,8 @@ and text from the same line appears in the left column. Sort by keyword.
 
 Use -f to ignore case when sorting, -w to set output width, and -g to
 set the space between columns. Use -r for references in the first field
-of each input line, or -A for automatic file and line references.
+of each input line, and -A for automatic file and line references when
+a line has no reference field. -r and -A may be combined.
 Use - or omit FILE for piped input.
 
 Use --help to display this help.

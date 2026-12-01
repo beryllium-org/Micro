@@ -26,19 +26,76 @@ def tsort(cli, args, helpers):
     if left is not None:
         raise ValueError("input must contain pairs of nodes")
 
-    ready = [node for node in incoming if not incoming[node]]
     emitted = 0
-    for node in ready:
+    queued = set()
+
+    def emit(node):
+        nonlocal emitted
         if cli.term.is_interrupted():
             raise KeyboardInterrupt
         cli.term.write(node)
+        queued.add(node)
         emitted += 1
         for following in outgoing[node]:
             incoming[following] -= 1
-            if incoming[following] == 0:
-                ready.append(following)
-    if emitted != len(incoming):
-        raise ValueError("input contains a dependency cycle")
+
+    def drain():
+        while True:
+            ready = [n for n in incoming if not incoming[n] and n not in queued]
+            if not ready:
+                return
+            for node in ready:
+                emit(node)
+
+    drain()
+
+    def find_loop():
+        remaining = [n for n in incoming if incoming[n] > 0]
+        if not remaining:
+            return None
+        path = []
+        on_path = {}
+        visited = set()
+        for start in remaining:
+            if start in visited:
+                continue
+            on_path[start] = len(path)
+            path.append(start)
+            visited.add(start)
+            stack = [iter(n for n in outgoing[start] if incoming[n] > 0)]
+            while stack:
+                found = None
+                for following in stack[-1]:
+                    if following in on_path:
+                        return path[on_path[following] :]
+                    if following not in visited and incoming[following] > 0:
+                        found = following
+                        break
+                if found is None:
+                    stack.pop()
+                    del on_path[path.pop()]
+                    continue
+                on_path[found] = len(path)
+                path.append(found)
+                visited.add(found)
+                stack.append(iter(n for n in outgoing[found] if incoming[n] > 0))
+        return None
+
+    # Like GNU, print the acyclic prefix, report each loop with its
+    # members, then emit the loop nodes and keep going; exit 1.
+    looped = False
+    while emitted < len(incoming):
+        loop = find_loop()
+        if loop is None:  # unreachable while nodes remain queued-less
+            raise ValueError("input contains a dependency cycle")
+        looped = True
+        cli.error("input contains a loop:")
+        for member in loop:
+            cli.error(member)
+        for member in loop:
+            emit(member)
+        drain()
+    return 1 if looped else 0
 
 
 helper = {}

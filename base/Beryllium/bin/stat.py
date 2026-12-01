@@ -23,9 +23,8 @@ def file_stat(cli, args, storage):
             index += 1
             if char == "%":
                 code = format_string[index : index + 1]
-                if code not in fields:
-                    raise ValueError(f"unknown format conversion '%{code}'")
-                char = fields[code]
+                # Like GNU, unavailable or unknown conversions print '?'.
+                char = fields.get(code, "?")
                 index += 1
             fragments.append(str(char))
         return "".join(fragments)
@@ -65,6 +64,10 @@ def file_stat(cli, args, storage):
                 fields = {
                     "n": path,
                     "%": "%",
+                    "i": result[1],
+                    "a": f"{result[0] & 0o7777:o}",
+                    "b": (result[6] + 511) // 512,
+                    "h": result[3],
                     "s": result[6],
                     "F": kinds.get(mode, "other"),
                     "Y": epoch,

@@ -14,6 +14,59 @@ def environment(based):
     return values
 
 
+def expand(word):
+    # Word-level expansion mirroring xarg's _expand_seg (word start only):
+    # the rewrites parse with be.based.lex, which does no expansion, so
+    # $vars and the gp#/adc#/adcv# pseudo-vars are expanded here.
+    if word.startswith("$"):
+        return be.api.adv_input(word[1:])
+    gpio = be.devices.get("gpiochip")
+    if not gpio:
+        return word
+    chip = gpio[0]
+    if word.startswith("gp#") and word[3:] in chip.pins:
+        pin = word[3:]
+        if pin in pv[0]["digitalio_store"]:
+            return str(pv[0]["digitalio_store"][pin].value)
+        if chip.is_free(pin):
+            tmp_gpio = chip.input(pin)
+            val = str(tmp_gpio.value)
+            tmp_gpio.deinit()
+            return val
+        term.write("Could not allocate GPIO " + pin)
+        return word
+    if word.startswith("adc#") and word[4:] in chip.pins:
+        pin = word[4:]
+        if pin in pv[0]["analogio_store"]:
+            return str(pv[0]["analogio_store"][pin].value)
+        if pin in pv[0]["digitalio_store"]:
+            return str(pv[0]["digitalio_store"][pin].value)
+        if chip.is_free(pin):
+            tmp_gpio = chip.adc(pin)
+            val = str(tmp_gpio.value)
+            if pin not in pv[0]["analogio_store"]:
+                tmp_gpio.deinit()
+            return val
+        term.write("Could not allocate GPIO " + pin)
+        return word
+    if word.startswith("adcv#") and word[5:] in chip.pins:
+        pin = word[5:]
+        if pin in pv[0]["digitalio_store"]:
+            return str(pv[0]["digitalio_store"][pin].value)
+        if pin in pv[0]["analogio_store"]:
+            tmp_gpio = pv[0]["analogio_store"][pin]
+        elif chip.is_free(pin):
+            tmp_gpio = chip.adc(pin)
+        else:
+            term.write("Could not allocate GPIO " + pin)
+            return word
+        val = str(tmp_gpio.value * (tmp_gpio.reference_voltage / 65535))
+        if pin not in pv[0]["analogio_store"]:
+            tmp_gpio.deinit()
+        return val
+    return word
+
+
 def check_name(name):
     if not name or name in CHANNELS or "\x00" in name or "=" in name:
         raise ValueError(f"invalid environment variable name '{name}'")
@@ -41,7 +94,11 @@ def run_child(be, cli, scanned):
             and target not in be.based.get_internal()
         ):
             return 127
-    return int(status) if status is not None else 0
+    try:
+        return int(status) if status is not None else 0
+    except ValueError:
+        # a non-numeric $return means the child failed (like the 127 path)
+        return 1
 
 
 def integer(value):

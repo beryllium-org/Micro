@@ -13,8 +13,6 @@ def tr(cli, args, helper):
     ):
         raise ValueError("expected two character sets")
     translate = not delete and len(operands) == 2
-    if translate and complement:
-        raise ValueError("-c is supported with deletion or squeeze-only mode")
 
     lower = "abcdefghijklmnopqrstuvwxyz"
     upper = lower.upper()
@@ -72,11 +70,19 @@ def tr(cli, args, helper):
         raise ValueError("empty translation set")
     table = {}
     if translate:
-        for index, char in enumerate(first):
-            table[char] = second[min(index, len(second) - 1)]
+        if complement:
+            index = 0
+            for code in range(256):
+                char = chr(code)
+                if char not in first:
+                    table[char] = second[min(index, len(second) - 1)]
+                    index += 1
+        else:
+            for index, char in enumerate(first):
+                table[char] = second[min(index, len(second) - 1)]
     deleted = set(first)
     squeezed = set(second if len(operands) == 2 else first)
-    squeeze_complement = complement and not delete
+    squeeze_complement = complement and not delete and not translate
     last = None
     with cli.inputs(["-"]) as sources:
         for line in sources[0]:

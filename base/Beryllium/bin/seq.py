@@ -1,5 +1,9 @@
 rename_process("seq")
 
+helper = {"be": be, "pv": pv, "term": term}
+exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+expand = helper["expand"]
+
 
 def sequence():
     prefix = f"{colors.blue_t}seq{colors.endc}"
@@ -15,15 +19,24 @@ def sequence():
             be.api.setvar("argj", "a /usr/share/help/seq.txt")
             be.based.command.fpexec("/bin/cat.py")
             return
-        elif options and arg == "-s":
-            separator = next(args, None)
+        elif options and arg.startswith("--separator"):
+            if arg == "--separator":
+                separator = next(args, None)
+                if separator is None:
+                    be.based.error(9, prefix=prefix)
+                    return
+            elif arg.startswith("--separator="):
+                separator = arg.split("=", 1)[1]
+            else:
+                be.based.error(1, prefix=prefix)
+                return
+        elif options and arg.startswith("-s"):
+            separator = arg[2:] or next(args, None)
             if separator is None:
                 be.based.error(9, prefix=prefix)
                 return
-        elif options and arg.startswith("--separator="):
-            separator = arg.split("=", 1)[1]
         else:
-            operands.append(be.api.adv_input(arg[1:]) if arg.startswith("$") else arg)
+            operands.append(expand(arg))
 
     if not operands:
         be.based.error(9, prefix=prefix)

@@ -1,12 +1,16 @@
-Usage: uniq [-cdiu] [INPUT]
+Usage: uniq [-cdiu] [-f N] [-s N] [-w N] [INPUT [OUTPUT]]
 
 Collapse adjacent equal lines. With no INPUT, or when INPUT is -,
-read piped input.
+read piped input. With a second operand, write to OUTPUT instead
+of standard output.
 
   -c  Prefix each line with its occurrence count.
   -d  Print only repeated groups.
+  -f  Skip the first N fields when comparing.
   -i  Compare lines without regard to case.
+  -s  Skip the first N characters when comparing.
   -u  Print only groups that occur once.
+  -w  Compare at most N characters.
 
 Use -- before an input name that begins with a dash.
 

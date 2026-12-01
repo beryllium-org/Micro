@@ -2,6 +2,7 @@ rename_process("printf")
 
 
 def printf(cli, args, helper):
+    failed = False
     if args[:1] == ["--"]:
         args = args[1:]
     if not args:
@@ -70,22 +71,33 @@ def printf(cli, args, helper):
                     conversion = "s"
                 elif conversion in "diuoxX":
                     digits = value.lstrip("+-")
-                    if digits.startswith(("0x", "0X")):
-                        value = int(value, 16)
-                    elif len(digits) > 1 and digits.startswith("0"):
-                        value = int(value, 8)
-                    else:
-                        value = int(value or "0")
+                    # GNU prints 0 for a bad operand and continues with exit 1.
+                    try:
+                        if digits.startswith(("0x", "0X")):
+                            value = int(value, 16)
+                        elif len(digits) > 1 and digits.startswith("0"):
+                            value = int(value, 8)
+                        else:
+                            value = int(value or "0")
+                    except ValueError as err:
+                        cli.error(err)
+                        value = 0
+                        failed = True
                     if conversion in "iu":
                         conversion = "d"
                 elif conversion != "s":
-                    value = float(value or "0")
+                    try:
+                        value = float(value or "0")
+                    except ValueError as err:
+                        cli.error(err)
+                        value = 0.0
+                        failed = True
                 cli.term.nwrite(("%" + format_string[start:index] + conversion) % value)
                 if stop:
-                    return
+                    return 1 if failed else 0
                 index += 1
         if not used_conversion or operand is None:
-            return
+            return 1 if failed else 0
 
 
 helper = {}

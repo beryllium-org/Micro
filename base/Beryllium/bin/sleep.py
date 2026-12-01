@@ -1,5 +1,9 @@
 rename_process("sleep")
 
+helper = {"be": be, "pv": pv, "term": term}
+exec(be.api.code_load("/bin/_scriptutil.py"), helper)
+expand = helper["expand"]
+
 
 def pause():
     prefix = f"{colors.blue_t}sleep{colors.endc}"
@@ -15,8 +19,7 @@ def pause():
     multipliers = {"s": 1, "m": 60, "h": 3600, "d": 86400}
     total = 0.0
     for arg in args:
-        if arg.startswith("$"):
-            arg = be.api.adv_input(arg[1:])
+        arg = expand(arg)
         multiplier = multipliers.get(arg[-1:])
         try:
             duration = float(arg[:-1] if multiplier is not None else arg)

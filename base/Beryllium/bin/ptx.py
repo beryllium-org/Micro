@@ -9,8 +9,6 @@ def ptx(cli, args, helpers):
     gap = int(options.get("g", ["3"])[-1])
     if gap < 1 or width < gap + 2:
         raise ValueError("output must have room for two columns and the gap")
-    if "r" in flags and "A" in flags:
-        raise ValueError("-r and -A cannot be combined")
     left_width = (width - gap) // 2
     right_width = width - gap - left_width
     rows = []
