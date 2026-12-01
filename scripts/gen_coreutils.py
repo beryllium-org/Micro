@@ -15,12 +15,12 @@ def gen_fil_list() -> list:
     for root, dirs, files in walk("."):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
-            fil.append("/bin/" + path.join(root, f).replace("./", ""))
+            fil.append("/bin/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
     chdir(olddir)
     chdir("../base/Beryllium/usr")
     for root, dirs, files in walk("."):
         for f in files:
-            fil.append("/usr/" + path.join(root, f).replace("./", ""))
+            fil.append("/usr/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
     chdir(olddir)
     return fil
 

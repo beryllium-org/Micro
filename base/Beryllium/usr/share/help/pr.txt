@@ -1,0 +1,13 @@
+Usage: pr [-dnt] [-h HEADER] [-l LINES] [-w WIDTH] [FILE]...
+
+Paginate each input for display or printing. Use - or omit FILE for
+piped input. Pages default to 66 lines with a date, label, and page number.
+
+  -d   Double-space text.
+  -n   Number text lines.
+  -t   Omit headers and page padding.
+  -h   Set the page label.
+  -l   Set lines per page.
+  -w   Limit the text width.
+
+Use --help to display this help.

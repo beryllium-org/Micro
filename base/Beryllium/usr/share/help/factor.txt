@@ -1,0 +1,7 @@
+Usage: factor [NUMBER]...
+
+Print the prime factors of each nonnegative decimal integer.
+With no numbers, read whitespace-separated integers from piped
+input.
+
+Use --help to display this help.

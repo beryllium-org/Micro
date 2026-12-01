@@ -1,42 +1,46 @@
 rename_process("sleep")
-vr("opts", be.api.xarg())
-be.api.setvar("return", "1")
-if "h" in "".join(vr("opts")["o"]) or not len(vr("opts")["w"]):
-    # No operand is an error on GNU sleep, not a silent nap.
-    if not len(vr("opts")["w"]):
-        term.write(f"{colors.blue_t}sleep{colors.endc}: missing operand")
-    else:
-        setvar("argj", "a /usr/share/help/sleep.txt")
-        fpexec("/bin/cat.py")
-else:
-    # GNU sums every operand, each optionally suffixed s/m/h/d (s implied).
-    vr("total", 0.0)
-    vr("bad", None)
-    vr("mult", {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400})
-    for pv[get_pid()]["a"] in vr("opts")["w"]:
-        vr("u", vr("a")[-1:] if not vr("a")[-1:].isdigit() else "")
-        if vr("u") and vr("u") not in ("s", "m", "h", "d"):
-            vr("bad", vr("a"))
-            break
-        vr("num", vr("a")[: len(vr("a")) - len(vr("u"))] if vr("u") else vr("a"))
+
+
+def pause():
+    prefix = f"{colors.blue_t}sleep{colors.endc}"
+    args = be.based.lex(be.api.getvar("argj"))[1:]
+    if args in (["-h"], ["--help"]):
+        be.api.setvar("argj", "a /usr/share/help/sleep.txt")
+        be.based.command.fpexec("/bin/cat.py")
+        return
+    if not args:
+        term.write(f"{prefix}: missing operand")
+        return
+
+    multipliers = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    total = 0.0
+    for arg in args:
+        if arg.startswith("$"):
+            arg = be.api.adv_input(arg[1:])
+        multiplier = multipliers.get(arg[-1:])
         try:
-            vr("total", vr("total") + float(vr("num")) * vr("mult")[vr("u")])
+            duration = float(arg[:-1] if multiplier is not None else arg)
+            total += duration * (multiplier if multiplier is not None else 1)
+            if not (duration >= 0 and total < float("inf")):
+                raise ValueError
         except ValueError:
-            vr("bad", vr("a"))
+            term.write(f"{prefix}: invalid time interval '{arg}'")
+            return
+
+    end = time.monotonic() + total
+    while True:
+        now = time.monotonic()
+        remaining = end - now
+        if remaining <= 0:
             break
-    if vr("bad") is not None:
-        term.write(
-            f"{colors.blue_t}sleep{colors.endc}: invalid time interval "
-            + f"'{vr('bad')}'",
-        )
-    else:
-        # Chunk the nap so Ctrl-C interrupts promptly instead of blocking.
-        # time.monotonic(), not time.time(): epoch time can be frozen on
-        # boards without an RTC source, which would hang this loop forever.
-        vr("end", time.monotonic() + vr("total"))
-        while time.monotonic() < vr("end"):
-            if term.is_interrupted():
-                raise KeyboardInterrupt
-            vr("left", vr("end") - time.monotonic())
-            time.sleep(0.5 if vr("left") > 0.5 else vr("left"))
-        be.api.setvar("return", "0")
+        if term.is_interrupted():
+            raise KeyboardInterrupt
+        deadline = getattr(be.based, "_command_deadline", None)
+        if deadline is not None:
+            remaining = min(remaining, deadline - now)
+        time.sleep(min(remaining, 0.5))
+    be.api.setvar("return", "0")
+
+
+be.api.setvar("return", "1")
+pause()

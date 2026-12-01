@@ -1,59 +1,106 @@
-rename_process("headtail")  # Rename to headtail till we load opts
+def select_lines():
+    args = be.based.lex(be.api.getvar("argj"))
+    name = args[0].rsplit("/", 1)[-1]
+    rename_process(name)
+    prefix = f"{colors.blue_t}{name}{colors.endc}"
+    be.api.setvar("return", "1")
 
-vr("opts", be.api.xarg())
-vr("mod", vr("opts")["n"][vr("opts")["n"].rfind("/") + 1 :])
+    limit = 10
+    paths = []
+    options = True
+    operands = iter(args[1:])
+    for arg in operands:
+        if options and arg == "--":
+            options = False
+        elif options and arg.startswith("-") and arg != "-":
+            if arg in ("-h", "--help"):
+                be.api.setvar("argj", f"a /usr/share/man/{name}.man")
+                be.based.command.fpexec("/bin/cat.py")
+                return
+            if arg == "-n":
+                count = next(operands, "")
+            elif arg.startswith("-n"):
+                count = arg[2:]
+            elif arg.startswith("--lines="):
+                count = arg.split("=", 1)[1]
+            else:
+                be.based.error(1, prefix=prefix)
+                return
+            if count.startswith("$"):
+                count = be.api.adv_input(count[1:])
+            if not count.isdigit():
+                term.write(f"{prefix}: invalid line count '{count}'")
+                return
+            try:
+                limit = int(count)
+            except ValueError:
+                term.write(f"{prefix}: invalid line count '{count}'")
+                return
+        else:
+            paths.append(be.api.adv_input(arg[1:]) if arg.startswith("$") else arg)
 
-rename_process(pv[get_pid()]["mod"])  # Set name to current mode
+    def stdin_lines(data):
+        lines = data.split("\n")
+        last = len(lines) - 1
+        for index, line in enumerate(lines):
+            if index < last:
+                yield line + "\n"
+            elif line:
+                yield line
 
-vr("lines", (10 if not ("n" in vr("opts")["o"]) else int(vr("opts")["o"]["n"])))
+    def write_lines(lines):
+        if not limit:
+            return
+        if name == "head":
+            for index, line in enumerate(lines, 1):
+                term.nwrite(line)
+                if index == limit:
+                    break
+        else:
+            recent = []
+            oldest = 0
+            for line in lines:
+                if len(recent) < limit:
+                    recent.append(line)
+                else:
+                    recent[oldest] = line
+                    oldest = (oldest + 1) % limit
+            for index in range(len(recent)):
+                term.nwrite(recent[(oldest + index) % len(recent)])
 
-vr("held", False)  # Was stdout suppressed already?
-if term.hold_stdout:
-    vr("held", True)
-else:
-    term.hold_stdout = True
+    header_written = False
 
-if len(vr("opts")["w"]) == 0:
-    # No file args: consume $in when set
-    vr("ptxt", be.api.getvar("in"))
-    if vr("ptxt") is None:
-        be.based.error(9)
-        be.api.setvar("return", "1")
-    else:
-        vr("lins", vr("ptxt").split("\n"))
-        if vr("lins")[-1] == "":
-            vr("lins", vr("lins")[:-1])
-        vr(
-            "sel",
-            (
-                vr("lins")[: vr("lines")]
-                if vr("mod") == "head"
-                else vr("lins")[-vr("lines") :]
-            ),
-        )
-        # File-mode ends every selected line with \n; match it (empty
-        # selection emits nothing, no bare newline).
-        if vr("sel"):
-            term.write("\n".join(vr("sel")))
-        be.api.setvar("return", "0")
-else:
-    try:
-        with be.api.fs.open(vr("opts")["w"][0], "r") as pv[get_pid()]["f"]:
-            vr("content", vr("f").readlines())
-            vr("count", len(vr("content")))
-            vr("start", (0 if vr("mod") == "head" else vr("count") - vr("lines")))
-            vr("end", (vr("lines") if vr("mod") == "head" else vr("count") - 1))
-            for pv[get_pid()]["item"] in vr("content")[vr("start") : vr("end")]:
-                term.nwrite(vr("item"))
-            if vr("mod") == "tail":
-                term.write(vr("content")[-1])
-            be.api.setvar("return", "0")
-    except OSError:
-        be.based.error(4, vr("opts")["w"][0])
-        be.api.setvar("return", "1")
-    except IndexError:
-        be.based.error(9)
-        be.api.setvar("return", "1")
-if not vr("held"):
-    term.hold_stdout = False
-    term.flush_writes()
+    def write_input(path, lines):
+        nonlocal header_written
+        if len(paths) > 1:
+            label = "standard input" if path == "-" else path
+            term.write(("\n" if header_written else "") + f"==> {label} <==")
+            header_written = True
+        write_lines(lines)
+
+    failed = False
+    for path in paths or ["-"]:
+        if path == "-":
+            data = be.api.getvar("in")
+            if data is None:
+                be.based.error(9, prefix=prefix)
+                failed = True
+            else:
+                write_input(path, stdin_lines(data))
+        elif not path:
+            be.based.error(4, path, prefix=prefix)
+            failed = True
+        else:
+            try:
+                with be.api.fs.open(path, "r") as source:
+                    if source is None:
+                        raise OSError
+                    write_input(path, source)
+            except OSError:
+                be.based.error(4, path, prefix=prefix)
+                failed = True
+
+    be.api.setvar("return", "1" if failed else "0")
+
+
+select_lines()

@@ -31,7 +31,7 @@ else:
         for pv[get_pid()]["nm"] in vr("names"):
             # Trailing slashes are not directory separators.
             vr("nm", vr("nm").rstrip("/"))
-            if vr("nm") in ("&", "&/"):
+            if vr("nm") == "&":
                 # "&" is the board root above "/"; its basename is itself.
                 vr("base", "&/")
             elif vr("nm") == "":

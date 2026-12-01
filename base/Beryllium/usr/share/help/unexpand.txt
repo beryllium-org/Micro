@@ -1,0 +1,11 @@
+Usage: unexpand [-a|--first-only] [-t TABS] [FILE]...
+
+Replace runs of spaces with tabs. By default, convert leading blanks.
+Use -a for all blanks, or --first-only to keep conversion at the start
+of each line. An explicit -t also enables conversion throughout each
+line unless --first-only is supplied.
+
+A single -t number sets repeated stops (default 8). A comma-separated
+list sets absolute stops. Use - or omit FILE for piped input.
+
+Use --help to display this help.

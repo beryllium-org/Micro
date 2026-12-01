@@ -2,8 +2,10 @@ NAME
     sleep - Sleep for a given time period.
 
 SYNOPSIS
-    sleep [TIME]
+    sleep NUMBER[SUFFIX]...
 
 DESCRIPTION
-    Sleeps for the given TIME, or if none provided, 1 second.
+    Pause for the sum of the given intervals. Use s for seconds, m for
+    minutes, h for hours, or d for days. A number without a suffix
+    is measured in seconds. Use -h or --help to show command help.
 

@@ -1,7 +1,7 @@
 {
     "JPKG_minimum_version": 2,
     "package_name": "coreutils",
-    "version": [0, 5, 1],
+    "version": [0, 5, 8],
     "dependencies": ["base"],
     "conflicts": [],
     "install": "installer.py",

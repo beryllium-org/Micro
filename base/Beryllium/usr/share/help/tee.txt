@@ -1,0 +1,6 @@
+Usage: tee [-a] [FILE]...
+
+Copy piped input to standard output and each FILE, preserving
+newlines. Use -a to append instead of replacing file contents.
+
+Use --help to display this help.

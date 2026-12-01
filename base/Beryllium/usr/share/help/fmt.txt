@@ -1,0 +1,7 @@
+Usage: fmt [-s] [-w WIDTH] [FILE]...
+
+Reflow paragraphs to fit WIDTH columns (default 75). Preserve blank
+lines and indentation boundaries. Use -s to wrap existing lines without
+joining them. With no FILE, or when FILE is -, use piped input.
+
+Use --help to display this help.

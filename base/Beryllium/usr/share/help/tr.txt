@@ -1,0 +1,16 @@
+Usage: tr [-s] SET1 SET2
+       tr [-c] -d SET1
+       tr [-c] -s SET1
+       tr [-c] -ds SET1 SET2
+
+Read piped input. Translate SET1 to SET2, delete SET1 with -d,
+or squeeze repeated characters with -s. When given two sets,
+-s squeezes characters in SET2. -c complements SET1 in deletion
+or squeeze-only mode.
+
+Sets accept ranges such as a-z, escapes such as \n and \t, and
+ASCII classes [:lower:], [:upper:], [:digit:], [:alpha:], [:alnum:],
+[:xdigit:], [:space:], and [:blank:]. Quote sets containing spaces
+or backslashes.
+
+Use --help to display this help.

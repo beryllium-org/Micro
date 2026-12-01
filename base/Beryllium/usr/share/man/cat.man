@@ -2,7 +2,8 @@ NAME
     cat - concatenate files and print on the standard output
 
 SYNOPSIS
-    cat [FILE]
+    cat [--] [FILE]...
     
 DESCRIPTION
-    Concatenate FILE to standard output.
+    Write each FILE to standard output in the given order.
+    With no FILE, or when FILE is -, read piped input.

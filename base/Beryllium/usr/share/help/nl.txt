@@ -1,0 +1,13 @@
+Usage: nl [-b STYLE] [-v START] [-i STEP] [-w WIDTH] [-s SEP] [INPUT]
+
+Number lines from INPUT or from piped input. Use - for piped input.
+
+  -b t  Number non-empty lines (default).
+  -b a  Number all lines.
+  -b n  Number no lines.
+  -v    Set the starting number (default 1).
+  -i    Set the positive increment (default 1).
+  -w    Set the number column width (default 6).
+  -s    Set the separator after each number (default TAB).
+
+Use --help to display this help.

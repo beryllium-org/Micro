@@ -1,0 +1,13 @@
+Usage: dd of=FILE [if=FILE] [bs=SIZE] [count=N] [skip=N] [seek=N]
+          [conv=notrunc] [status=none]
+
+Copy bytes to a regular file. With no if=, or with if=-, read
+piped shell text. if=/dev/zero generates zero bytes and requires
+count=. Specify a destination with of= for binary output.
+
+bs= sets the block size (default 512 bytes). count=, skip=, and
+seek= count blocks. By default, discard destination data after
+the copied range. Use conv=notrunc to preserve that data.
+status=none suppresses the byte count.
+
+Use --help to display this help.

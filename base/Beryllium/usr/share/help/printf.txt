@@ -1,0 +1,11 @@
+Usage: printf FORMAT [ARGUMENT]...
+
+Write formatted text. Supports %% and %s, %b, %c, %d, %i, %u, %o,
+%x, %X, %f, %e, %E, %g, and %G, with literal widths and precision.
+The format repeats when there are arguments left over.
+
+Quote FORMAT with single quotes to preserve escapes such as \n and
+\t. %b expands escapes in its argument. \c stops further output.
+No newline is added automatically.
+
+Use --help to display this help.

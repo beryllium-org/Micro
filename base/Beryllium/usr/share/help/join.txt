@@ -1,0 +1,14 @@
+Usage: join [-t CHAR] [-1 FIELD] [-2 FIELD] [-j FIELD]
+            [-a FILE] [-v FILE] FILE1 FILE2
+
+Join rows with equal fields. Both inputs must already be sorted by
+their join field. Either file may be - for piped input.
+
+  -1, -2  Set the join field of FILE1 or FILE2 (default 1).
+  -j      Set the join field for both files.
+  -t      Use one character as the input and output separator.
+          Without -t, split on whitespace and output spaces.
+  -a      Also print unmatched rows from file 1 or 2.
+  -v      Print unmatched rows from file 1 or 2, omitting matches.
+
+Use --help to display this help.

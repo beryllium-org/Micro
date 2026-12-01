@@ -1,0 +1,11 @@
+Usage: paste [-s] [-d LIST] [FILE]...
+
+Merge corresponding lines of FILEs, using empty fields when a file
+runs out. With no FILE or when FILE is -, read piped input.
+Repeated - operands share the same input.
+
+  -s  Join each input's lines into one output line.
+  -d  Use the delimiters in LIST in rotation (default TAB).
+      Quote escapes such as \t, \n, and \0 (no delimiter).
+
+Use --help to display this help.

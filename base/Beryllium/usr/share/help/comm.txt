@@ -1,0 +1,8 @@
+Usage: comm [-123] FILE1 FILE2
+
+Compare two files sorted in ascending order. The columns contain
+lines unique to FILE1, lines unique to FILE2, and lines in both.
+Use -1, -2, or -3 to hide that column. Either file may be - for
+piped input.
+
+Use --help to display this help.

@@ -1,0 +1,21 @@
+Usage: expr EXPRESSION
+
+Keep each operand and operator separate. Quote shell operators such
+as '*', '|', '&', '<', '>', '(' and ')'.
+
+  + - * / %      Integer arithmetic.
+  = != < <= > >=
+                 Compare integers when both operands are numeric.
+                 Otherwise compare strings.
+  | &            Select values using logical OR or AND.
+  STRING : REGEX
+  match STRING REGEX
+                 Match from the start. Uses the board's regex engine.
+  length STRING
+  index STRING CHARS
+  substr STRING POSITION LENGTH
+                 String operations. Positions start at 1.
+
+Use + before a token to treat it as a literal. Exit status is 0 for a
+nonzero, nonempty result, 1 for zero or an empty result, and 2 for an
+invalid expression. Use --help to display this help.
