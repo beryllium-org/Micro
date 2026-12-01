@@ -1,9 +1,10 @@
 rename_process("man")
-vr("manls", listdir(pv[0]["root"] + "/usr/share/man"))
+# fs.listdir yields [name, type, ...] records, not bare names.
+vr("manls", be.api.fs.listdir("/usr/share/man"))
 vr("manpages", set())
 for pv[get_pid()]["manpage"] in vr("manls"):
-    if vr("manpage").endswith(".man"):
-        vr("manpages").add(vr("manpage")[:-4])
+    if vr("manpage")[0].endswith(".man"):
+        vr("manpages").add(vr("manpage")[0][:-4])
 
 vr("opts", be.api.xarg())
 

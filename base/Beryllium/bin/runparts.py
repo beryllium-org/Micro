@@ -5,7 +5,8 @@ for pv[get_pid()]["i"] in vr("opts")["w"]:
         be.based.error(17)
         be.api.setvar("return", "1")
         break
-    vr("drl", listdir(be.api.fs.resolve(vr("i"))))
+    # fs.listdir yields [name, type, ...] records, not bare names.
+    vr("drl", [j[0] for j in be.api.fs.listdir(vr("i"))])
     pv[get_pid()]["drl"].sort()
     for pv[get_pid()]["j"] in vr("drl"):
         if vr("j").endswith(".py"):

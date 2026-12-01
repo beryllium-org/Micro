@@ -12,12 +12,11 @@ def pr(cli, args, helpers):
         raise ValueError("invalid page length or width")
 
     def dated(path):
-        from os import stat
         from time import localtime
 
         epoch = None
         if path != "-":
-            epoch = stat(cli.api.fs.resolve(path))[8]
+            epoch = cli.api.fs.stat(path)[8]
         date = localtime() if epoch is None else localtime(int(epoch))
         year, month, day, hour, minute = date[:5]
         return f"{year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d}"

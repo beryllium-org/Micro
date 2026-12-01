@@ -18,13 +18,17 @@ if len(vr("opts")["aw"]) == 2:
         if vr("verbose"):
             term.write(vr("src") + " -> " + vr("dst"))
         with be.api.fs.open(vr("src"), "rb") as pv[get_pid()]["srcf"]:
-            vr("srcd", vr("srcf").read())
-            with be.api.fs.open(vr("dst"), "wb") as pv[get_pid()]["dstf"]:
-                if vr("dstf") is None:
-                    be.based.error(7)
-                    be.api.setvar("return", "1")
-                else:
-                    vr("dstf").write(vr("srcd"))
+            if vr("srcf") is None:
+                be.based.error(4, f=vr("src"))
+                be.api.setvar("return", "1")
+            else:
+                vr("srcd", vr("srcf").read())
+                with be.api.fs.open(vr("dst"), "wb") as pv[get_pid()]["dstf"]:
+                    if vr("dstf") is None:
+                        be.based.error(7)
+                        be.api.setvar("return", "1")
+                    else:
+                        vr("dstf").write(vr("srcd"))
     elif vr("srcisd") == 1 and vr("dstisd") == 2:
         be.based.run("mkdir " + vr("dst"))
         vr("ls", be.api.fs.listdir(vr("src")))
@@ -44,15 +48,19 @@ if len(vr("opts")["aw"]) == 2:
         if vr("verbose"):
             term.write(vr("src") + " -> " + vr("dst"))
         with be.api.fs.open(vr("src"), "rb") as pv[get_pid()]["srcf"]:
-            vr("srcd", vr("srcf").read())
-            with be.api.fs.open(
-                vr("dst") + "/" + vr("src")[vr("src").rfind("/") + 1 :], "wb"
-            ) as pv[get_pid()]["dstf"]:
-                if vr("dstf") is None:
-                    be.based.error(7)
-                    be.api.setvar("return", "1")
-                else:
-                    vr("dstf").write(vr("srcd"))
+            if vr("srcf") is None:
+                be.based.error(4, f=vr("src"))
+                be.api.setvar("return", "1")
+            else:
+                vr("srcd", vr("srcf").read())
+                with be.api.fs.open(
+                    vr("dst") + "/" + vr("src")[vr("src").rfind("/") + 1 :], "wb"
+                ) as pv[get_pid()]["dstf"]:
+                    if vr("dstf") is None:
+                        be.based.error(7)
+                        be.api.setvar("return", "1")
+                    else:
+                        vr("dstf").write(vr("srcd"))
 else:
     be.based.error(1)
     be.api.setvar("return", "1")

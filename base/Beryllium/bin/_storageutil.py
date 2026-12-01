@@ -12,14 +12,18 @@ DIRECTORY = 0x4000
 REGULAR = 0x8000
 TYPE_MASK = 0xF000
 
+# This module is exec()ed into each command's globals (see dd.py, split.py,
+# csplit.py, mktemp.py, truncate.py, du.py, stat.py, realpath.py, _basen.py,
+# test.py, pr.py, df.py), so the kernel facade `be` (and `cli`) is in scope.
+
 
 def absolute(fs, path):
     if not path:
         raise ValueError("empty file name")
-    native = fs.resolve(path)
-    if not native.startswith("/"):
-        native = os.getcwd() + "/" + native
-    return fs._collapse(native)
+    # Kernel cwd, not os.getcwd(): the kernel never calls os.chdir, so the
+    # interpreter cwd is frozen at boot. resolve() -> _nativize() absolutizes
+    # bare words against vr("cwd", pid=0) and collapses the result.
+    return fs._nativize(fs.resolve(path))
 
 
 def display(root, path):
@@ -35,8 +39,11 @@ def parent(path):
 
 
 def lookup(path):
+    # Callers hand us native (absolute()) paths; route them through the VFS
+    # table so virtual mounts win, exactly as be.api.fs.stat does internally.
     try:
-        return os.stat(path)
+        vfs, pathv = be.api.fs._routed(path)
+        return vfs.stat(pathv)
     except OSError as exc:
         if exc.args and exc.args[0] == ENOENT:
             return None
@@ -44,6 +51,8 @@ def lookup(path):
 
 
 def mount_for(path):
+    # Flash-only semantics: CircuitPython storage.getmount knows nothing about
+    # the kernel's virtual mounts (vfs_table); only flash-backed paths work.
     from storage import getmount
 
     while True:
@@ -56,6 +65,9 @@ def mount_for(path):
 
 
 class Writable:
+    # Flash-only semantics: storage.remount is a kernel gap with no VFS
+    # facade equivalent, so writable-mode toggling only applies to the
+    # flash mount, not to virtual mounts in vfs_table.
     def __init__(self, path):
         self.path = path
         self.restore = False
@@ -161,9 +173,14 @@ def temporary(template, directory=False):
         candidate = unique_name(template)
         try:
             if directory:
-                os.mkdir(candidate)
+                be.api.fs.mkdir(candidate)
                 return candidate, None
-            return candidate, open(candidate, "xb")
+            # be.api.fs.open is a context manager that returns None on
+            # failure; None here means the name is already taken (EEXIST).
+            handle = be.api.fs.open(candidate, "xb")
+            if handle is None:
+                raise FileExistsError(EEXIST, "file exists", candidate)
+            return candidate, handle
         except OSError as exc:
             if not exc.args or exc.args[0] != EEXIST:
                 raise
@@ -172,7 +189,7 @@ def temporary(template, directory=False):
 
 def cleanup(path):
     try:
-        os.remove(path)
+        be.api.fs.remove(path)
     except OSError as exc:
         if not exc.args or exc.args[0] != ENOENT:
             raise
@@ -182,19 +199,19 @@ def replace(path, scratch):
     backup = scratch + ".bak"
     if lookup(backup) is not None:
         raise OSError(f"temporary backup '{backup}' already exists")
-    os.rename(path, backup)
+    be.api.fs.rename(path, backup)
     try:
-        os.rename(scratch, path)
+        be.api.fs.rename(scratch, path)
     except BaseException:
         try:
-            os.rename(backup, path)
+            be.api.fs.rename(backup, path)
         except OSError:
             raise OSError(
                 f"could not restore '{path}'; original retained at '{backup}'"
             )
         raise
     try:
-        os.remove(backup)
+        be.api.fs.remove(backup)
     except OSError:
         raise OSError(f"updated '{path}'; previous copy retained at '{backup}'")
 
@@ -217,4 +234,9 @@ def binary_input(cli, path, zero=False):
         return BytesIO(cli.stdin().encode("utf-8"))
     if zero:
         return ZeroInput()
-    return open(absolute(cli.api.fs, path), "rb")
+    native = absolute(cli.api.fs, path)
+    handle = cli.api.fs.open(native, "rb")
+    if handle is None:
+        # The facade signals failure with None; keep the old ENOENT failure.
+        raise OSError(ENOENT, "No such file or directory", native)
+    return handle

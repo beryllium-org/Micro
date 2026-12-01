@@ -16,7 +16,9 @@ def uniq(cli, args, helper):
     width = int(width[-1]) if width else None
     output = None
     if len(paths) > 1:
-        output = open(cli.api.fs.resolve(paths[1]), "w")
+        output = cli.api.fs.open(paths[1], "w")
+        if output is None:
+            raise OSError(f"cannot open '{paths[1]}'")
 
     def key(line):
         text = line

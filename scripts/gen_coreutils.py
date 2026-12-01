@@ -15,12 +15,17 @@ def gen_fil_list() -> list:
     for root, dirs, files in walk("."):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
-            fil.append("/bin/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
+            fil.append(
+                "/bin/" + path.relpath(path.join(root, f)).replace(path.sep, "/")
+            )
     chdir(olddir)
     chdir("../base/Beryllium/usr")
     for root, dirs, files in walk("."):
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
         for f in files:
-            fil.append("/usr/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
+            fil.append(
+                "/usr/" + path.relpath(path.join(root, f)).replace(path.sep, "/")
+            )
     chdir(olddir)
     return fil
 
@@ -74,7 +79,12 @@ def rm_old_files() -> None:
     olddir = getcwd()
     chdir("core_packages/coreutils")
     for i in listdir():
-        if i != "Manifest.json":
+        if i == "Manifest.json" or i == "__pycache__":
+            # Never touch Manifest.json or Python bytecode caches.
+            continue
+        if path.isdir(i):
+            system("rm -rf " + i)
+        else:
             remove(i)
     chdir(olddir)
 
@@ -99,6 +109,8 @@ def package() -> None:
     chdir("core_packages/coreutils")
     execstr = ""
     for filee in listdir():
+        if filee == "__pycache__" or path.isdir(filee):
+            continue
         execstr += f", '{filee}'"
     execstr = "compress(" + execstr[2:] + ", '../coreutils.jpk')"
     exec(execstr)

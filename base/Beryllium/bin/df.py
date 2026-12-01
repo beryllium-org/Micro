@@ -1,8 +1,5 @@
 rename_process("df")
-from os import statvfs
-
-vr("dfr", statvfs("/"))  # board
-del statvfs
+vr("dfr", be.api.fs.statvfs("/"))  # board
 
 vr("opts", be.api.xarg())
 

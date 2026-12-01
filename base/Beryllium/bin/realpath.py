@@ -2,8 +2,6 @@ rename_process("realpath")
 
 
 def realpath(cli, args, storage):
-    from os import stat
-
     flags, _, paths = cli.options(args, flags="em")
     if not paths:
         raise ValueError("expected a path")
@@ -16,10 +14,10 @@ def realpath(cli, args, storage):
         try:
             native = storage["absolute"](cli.api.fs, path)
             if "e" in flags:
-                stat(native)
+                cli.api.fs.stat(native)
             elif "m" not in flags and storage["lookup"](native) is None:
                 parent = storage["parent"](native)
-                if not stat(parent)[0] & storage["DIRECTORY"]:
+                if not cli.api.fs.stat(parent)[0] & storage["DIRECTORY"]:
                     raise OSError(f"'{parent}' is not a directory")
             cli.term.write(storage["display"](root, native))
         except (OSError, ValueError) as err:

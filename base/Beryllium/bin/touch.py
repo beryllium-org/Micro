@@ -7,4 +7,4 @@ for pv[get_pid()]["i"] in vr("opts")["w"]:
     else:
         with be.api.fs.open(vr("i"), "w") as pv[get_pid()]["f"]:
             if vr("f") is None:
-                be.based.error(7)
+                be.based.error(4, f=vr("i"))

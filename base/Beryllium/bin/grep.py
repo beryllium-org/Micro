@@ -62,7 +62,7 @@ if vr("in_in") is not None and len(vr("opts")["w"]) <= 1:
 for fpath in vr("files"):
     try:
         vr("display_name", fpath)
-        if "/" in fpath and be.api.fs.exists(fpath):
+        if "/" in fpath:
             vr("parts", fpath.split("/"))
             vr("display_name", "/" + vr("parts")[-1])
 

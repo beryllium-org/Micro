@@ -2,7 +2,6 @@ rename_process("stat")
 
 
 def file_stat(cli, args, storage):
-    from os import stat, statvfs
     from time import localtime
 
     flags, options, paths = cli.options(args, flags="f", values="c")
@@ -33,14 +32,14 @@ def file_stat(cli, args, storage):
     for path in paths:
         try:
             native = storage["absolute"](cli.api.fs, path)
-            result = stat(native)
+            result = cli.api.fs.stat(native)
             if volume:
                 directory = (
                     native
                     if result[0] & storage["DIRECTORY"]
                     else storage["parent"](native)
                 )
-                stats = statvfs(directory)
+                stats = cli.api.fs.statvfs(directory)
                 fields = {
                     "n": path,
                     "%": "%",

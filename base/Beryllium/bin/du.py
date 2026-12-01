@@ -2,8 +2,6 @@ rename_process("du")
 
 
 def du(cli, args, storage):
-    from os import listdir, stat, statvfs
-
     flags, _, paths = cli.options(args, flags="abksh")
     if ("a" in flags and "s" in flags) or ("b" in flags and "h" in flags):
         raise ValueError("-a and -s, or -b and -h, cannot be combined")
@@ -32,24 +30,24 @@ def du(cli, args, storage):
         if cli.term.is_interrupted():
             raise KeyboardInterrupt
         try:
-            attrs = stat(native)
+            attrs = cli.api.fs.stat(native)
             directory = bool(attrs[0] & storage["DIRECTORY"])
             if directory:
                 size = 0
                 if not apparent:
-                    volume = statvfs(native)
+                    volume = cli.api.fs.statvfs(native)
                     unit = volume[1] or volume[0]
-                for child in listdir(native):
+                for child in cli.api.fs.listdir(native):
                     size += walk(
-                        native.rstrip("/") + "/" + child,
-                        name.rstrip("/") + "/" + child,
+                        native.rstrip("/") + "/" + child[0],
+                        name.rstrip("/") + "/" + child[0],
                         unit=unit,
                     )
             else:
                 size = attrs[6]
                 if not apparent and size:
                     if not unit:
-                        volume = statvfs(storage["parent"](native))
+                        volume = cli.api.fs.statvfs(storage["parent"](native))
                         unit = volume[1] or volume[0]
                     size = ((size + unit - 1) // unit) * unit
             if argument or (not summary and (directory or report_files)):

@@ -2,8 +2,6 @@ rename_process("test")
 
 
 def condition(cli, args, script):
-    from os import stat
-
     unary = ("-n", "-z", "-e", "-f", "-d", "-s")
     strings = ("=", "==", "!=", "<", ">")
     numbers = ("-eq", "-ne", "-lt", "-le", "-gt", "-ge")
@@ -42,7 +40,7 @@ def condition(cli, args, script):
         if not value:
             return False
         try:
-            info = stat(cli.api.fs.resolve(value))
+            info = cli.api.fs.stat(value)
         except OSError:
             return False
         if operator == "-e":
