@@ -1,0 +1,10 @@
+Usage: realpath [-e | -m] FILE...
+
+Print absolute paths using Micro's virtual root. Paths outside
+/Beryllium use the &/ prefix. Collapse . and .. components.
+
+By default, the final component may be missing if its parent
+exists. Use -e to require the target to exist, or -m to allow
+missing components.
+
+Use --help to display this help.

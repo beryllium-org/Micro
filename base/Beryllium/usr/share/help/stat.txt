@@ -1,0 +1,13 @@
+Usage: stat [-f] [-c FORMAT] FILE...
+
+Show file size, type, and modification time. Use -f for filesystem
+block size, block counts, and maximum name length.
+
+  -c   Format output with the conversions below.
+
+File conversions are %n (name), %s (bytes), %F (type), %y (modified
+date), and %Y (modified timestamp). Filesystem conversions are
+%n (name), %S (block size), %b (blocks), %f (free blocks), %a
+(available blocks), and %l (maximum name length). %% prints a percent.
+
+Use --help to display this help.

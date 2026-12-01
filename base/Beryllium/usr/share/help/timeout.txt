@@ -1,0 +1,11 @@
+Usage: timeout [--preserve-status] DURATION COMMAND [ARG]...
+
+Run COMMAND with a cooperative time limit. DURATION is in seconds
+unless followed by s, m, h, or d. Use 0 to disable the limit.
+
+Commands that poll for cancellation, such as sleep, can stop on
+expiry. A blocking command that never polls runs until it returns.
+An expired command returns 124, or its own status with
+--preserve-status. Invalid timeout arguments return 125.
+
+Use --help to display this help.

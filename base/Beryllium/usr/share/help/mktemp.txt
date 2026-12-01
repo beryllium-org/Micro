@@ -1,0 +1,8 @@
+Usage: mktemp [-d] [-p DIRECTORY] [TEMPLATE]
+
+Create a new temporary file and print its path. Use -d to create
+a directory. The template must end in at least three X characters.
+The default template is /tmp/tmp.XXXXXXXX. A supplied relative
+template uses the current directory unless -p sets a directory.
+
+Use --help to display this help.

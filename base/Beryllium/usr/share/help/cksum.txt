@@ -1,0 +1,7 @@
+Usage: cksum [FILE]...
+
+Print the POSIX CRC checksum and byte count for each file.
+Omit FILE or use - to read piped shell text. A supplied file
+operand is printed after its checksum and size.
+
+Use --help to display this help.

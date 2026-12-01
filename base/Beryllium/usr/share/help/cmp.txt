@@ -1,0 +1,9 @@
+Usage: cmp [-s] FILE1 FILE2
+
+Compare two inputs byte for byte. One input may be - for piped
+shell text. Report the first differing byte or end of file.
+
+Use -s to suppress difference reports. Exit status is 0 for
+equal inputs, 1 for different inputs, and 2 for errors.
+
+Use --help to display this help.
