@@ -1,0 +1,7 @@
+Usage: sum [-r | -s] [FILE]...
+
+Print the checksum and number of blocks. -r selects the BSD checksum
+and 1024-byte blocks (default). -s selects the System V checksum and
+512-byte blocks. Use - or omit FILE for piped input.
+
+Use --help to display this help.

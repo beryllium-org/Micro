@@ -1,0 +1,7 @@
+Usage: expand [-i] [-t TABS] [FILE]...
+
+Replace tabs with spaces. With no FILE, or when FILE is -, use piped
+input. Use -i to expand only leading tabs. A single -t number sets
+repeated stops (default 8). A comma-separated list sets absolute stops.
+
+Use --help to display this help.

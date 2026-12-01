@@ -1,0 +1,11 @@
+Usage: b2sum [-l BITS] [-b | -t] [FILE]...
+       b2sum -c [CHECKSUM_FILE]...
+
+Compute BLAKE2b digests. Digest length defaults to 512 bits and may
+be set to a multiple of 8 from 8 to 512. Use -b for the binary
+filename marker or -t for the plain filename marker.
+
+Use -c to verify records previously written by b2sum. Use - or omit
+the file operand to read the data or checksum list from piped text.
+
+Use --help to display this help.

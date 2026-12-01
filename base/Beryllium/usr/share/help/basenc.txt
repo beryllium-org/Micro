@@ -1,0 +1,11 @@
+Usage: basenc ENCODING [-di] [-w COLS] [-o FILE] [INPUT]
+
+Choose --base64, --base64url, --base32, --base32hex, --base16,
+--base2msbf, --base2lsbf, or --z85. Z85 requires groups of four
+input bytes when encoding and five characters when decoding.
+
+Use -d to decode, -i to skip non-alphabet input, and -w to set wrap
+width (76 by default; 0 disables wrapping). Omit INPUT or use - for
+piped text. Use -o FILE for a new file or for arbitrary binary output.
+
+Use --help to display this help.

@@ -1,0 +1,10 @@
+Usage: base32 [-di] [-w COLS] [-o FILE] [INPUT]
+
+Encode or decode RFC 4648 Base32. Use -d to decode, -i to skip
+non-alphabet input when decoding, and -w to change the default
+76-column wrap. Use -w0 for unwrapped output.
+
+Use - or omit INPUT for piped text. Use -o FILE to write a new
+output file. Decoded terminal or pipeline output must be UTF-8.
+
+Use --help to display this help.

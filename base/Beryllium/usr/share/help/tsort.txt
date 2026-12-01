@@ -1,0 +1,10 @@
+Usage: tsort [FILE]
+
+Read whitespace-separated pairs of node names and print nodes in an
+order that places the first member of each pair before the second.
+A pair with two identical names declares a node with no edge.
+If a cycle prevents an ordering, return an error.
+
+Use - or omit FILE for piped input.
+
+Use --help to display this help.

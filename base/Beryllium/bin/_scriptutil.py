@@ -32,6 +32,14 @@ def run_child(be, cli, scanned):
     be.api.setvar("return", None)
     be.based.run(executable, argv)
     status = be.api.getvar("return")
+    if str(status) == "1":
+        target = be.based.alias_dict.get(executable, executable).split(" ", 1)[0]
+        if (
+            target
+            and target not in be.based.get_bins()
+            and target not in be.based.get_internal()
+        ):
+            return 127
     return int(status) if status is not None else 0
 
 

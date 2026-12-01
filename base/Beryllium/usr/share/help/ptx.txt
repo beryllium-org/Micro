@@ -1,0 +1,11 @@
+Usage: ptx [-frA] [-w WIDTH] [-g GAP] [FILE]...
+
+Print a keyword-in-context index. Each word starts the right column
+and text from the same line appears in the left column. Sort by keyword.
+
+Use -f to ignore case when sorting, -w to set output width, and -g to
+set the space between columns. Use -r for references in the first field
+of each input line, or -A for automatic file and line references.
+Use - or omit FILE for piped input.
+
+Use --help to display this help.

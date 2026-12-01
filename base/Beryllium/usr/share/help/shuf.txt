@@ -1,0 +1,11 @@
+Usage: shuf [-r] [-n COUNT] [FILE]
+       shuf [-r] [-n COUNT] -e [WORD]...
+       shuf [-r] [-n COUNT] -i LOW-HIGH
+
+Shuffle lines, operands, or integers in an inclusive range. Use -n to
+limit the output, or -r to select with replacement. Repeated output
+without a count runs until interrupted or the shell capture is full.
+
+Use - or omit FILE for piped input.
+
+Use --help to display this help.

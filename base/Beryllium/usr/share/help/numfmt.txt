@@ -1,0 +1,14 @@
+Usage: numfmt [OPTION]... [NUMBER]...
+
+Convert numbers to or from SI and IEC units. If numbers are omitted,
+convert the first field of each piped line and preserve the rest.
+
+  --from=UNIT      none, si, iec, iec-i, or auto.
+  --to=UNIT        none, si, iec, or iec-i.
+  --round=MODE     from-zero, towards-zero, nearest, up, or down.
+  --padding=N      Pad to N columns (negative for left alignment).
+  --suffix=TEXT    Remove this suffix on input and append it on output.
+
+Use -- before a value that might be read as an option.
+
+Use --help to display this help.
