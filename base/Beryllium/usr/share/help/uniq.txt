@@ -1,0 +1,13 @@
+Usage: uniq [-cdiu] [INPUT]
+
+Collapse adjacent equal lines. With no INPUT, or when INPUT is -,
+read piped input.
+
+  -c  Prefix each line with its occurrence count.
+  -d  Print only repeated groups.
+  -i  Compare lines without regard to case.
+  -u  Print only groups that occur once.
+
+Use -- before an input name that begins with a dash.
+
+Use --help to display this help.

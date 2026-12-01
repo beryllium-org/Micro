@@ -14,12 +14,12 @@ def gen_fil_list() -> list:
     chdir("../base/Beryllium/bin")
     for root, dirs, files in walk("."):
         for f in files:
-            fil.append("/bin/" + path.join(root, f).replace("./", ""))
+            fil.append("/bin/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
     chdir(olddir)
     chdir("../base/Beryllium/usr")
     for root, dirs, files in walk("."):
         for f in files:
-            fil.append("/usr/" + path.join(root, f).replace("./", ""))
+            fil.append("/usr/" + path.relpath(path.join(root, f)).replace(path.sep, "/"))
     chdir(olddir)
     return fil
 

@@ -1,0 +1,9 @@
+Usage: wc [OPTION]... [FILE]...
+
+Count lines, words, and bytes in each FILE. With no FILE, or when
+FILE is -, read piped input. A final line without a newline is counted.
+
+  -l          print the line count
+  -w          print the word count
+  -c          print the byte count
+  -h, --help  display this help

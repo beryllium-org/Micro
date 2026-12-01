@@ -2,8 +2,8 @@ rename_process("echo")
 vr("opts", be.api.xarg())
 be.api.setvar("return", "0")
 # ls.py-style flag read: -n no trailing newline, -e expand escapes, -E plain.
-vr("flags", "".join(vr("opts")["o"]))
-vr("li", vr("opts")["hw"] + vr("opts")["w"])
+vr("flags", "".join(key for key in vr("opts")["o"] if all(c in "neE" for c in key)))
+vr("li", vr("opts")["aw"])
 vr("txt", " ".join(vr("li")) if vr("li") else "")
 vr("stop", False)
 if "e" in vr("flags") and "E" not in vr("flags"):
@@ -48,10 +48,7 @@ if "e" in vr("flags") and "E" not in vr("flags"):
                 ):
                     vr("i", vr("i") + 1)
                     vr("o", vr("o") + vr("txt")[vr("i")])
-                if vr("o"):
-                    vr("outp", vr("outp") + chr(int(vr("o"), 8)))
-                else:
-                    vr("outp", vr("outp") + "\\0")
+                vr("outp", vr("outp") + chr(int(vr("o") or "0", 8) % 256))
             elif vr("ec") == "x":
                 # \xHH hex, up to two digits.
                 vr("h", "")
@@ -71,6 +68,6 @@ if "e" in vr("flags") and "E" not in vr("flags"):
                 vr("outp", vr("outp") + vr("map").get(vr("ec"), "\\" + vr("ec")))
         vr("i", vr("i") + 1)
     vr("txt", vr("outp"))
-be.based.user_vars["out"] = vr("txt")
 if not ("n" in vr("flags") or vr("stop")):
-    be.based.user_vars["out"] += "\n"
+    vr("txt", vr("txt") + "\n")
+be.api.setvar("out", vr("txt"))

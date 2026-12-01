@@ -1,0 +1,7 @@
+Usage: tac [FILE]...
+
+Write the lines of each FILE in reverse order. With no FILE or
+when FILE is -, read piped input. Keep the newline attached to
+its original line.
+
+Use --help to display this help.

@@ -5,6 +5,8 @@ SYNOPSIS
     head [OPTION]... [FILE]...
 
 DESCRIPTION
-    Print the first 10 lines of FILE to standard output.
+    Print the first 10 lines of each FILE to standard output.
+    With no FILE, or when FILE is -, read piped input.
     
-    -n to override the line count to be displayed.
+    -n N, --lines=N    Print at most N lines.
+    -h, --help        Display this help.

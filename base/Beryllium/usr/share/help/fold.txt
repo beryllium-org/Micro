@@ -1,0 +1,11 @@
+Usage: fold [-bs] [-w WIDTH] [INPUT]
+
+Wrap lines from INPUT or piped input. Use - for piped input.
+
+  -b  Measure UTF-8 bytes and keep each character intact.
+  -s  Prefer breaks after spaces or tabs.
+  -w  Set the width (default 80). In column mode, tabs advance to
+      the next 8-column stop, and other printable characters
+      count as one column.
+
+Use --help to display this help.
