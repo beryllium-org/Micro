@@ -85,7 +85,11 @@ def tr(cli, args, helper):
                 if delete and ((char in deleted) != complement):
                     continue
                 char = table.get(char, char)
-                if squeeze and char == last and ((char in squeezed) != squeeze_complement):
+                if (
+                    squeeze
+                    and char == last
+                    and ((char in squeezed) != squeeze_complement)
+                ):
                     continue
                 output.append(char)
                 last = char

@@ -25,7 +25,9 @@ def cmp(cli, args, storage):
                             if a[index] != b[index]:
                                 line += a[:index].count(b"\n")
                                 prefix = f"{paths[0]} {paths[1]} differ"
-                                cli.term.write(f"{prefix}: byte {byte + index}, line {line}")
+                                cli.term.write(
+                                    f"{prefix}: byte {byte + index}, line {line}"
+                                )
                                 break
                         else:
                             shorter = paths[0] if len(a) < len(b) else paths[1]

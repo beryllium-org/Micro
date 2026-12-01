@@ -48,31 +48,13 @@ def dd(cli, args, storage):
             source.seek(skip)
         with storage["Writable"](output):
             be.code_cache.pop(output, None)
-            if seek and attrs is not None and conversion is None:
-                parent = storage["parent"](output)
-                template = parent.rstrip("/") + "/.dd-XXXXXXXXXXXX"
-                scratch, destination = storage["temporary"](template)
-                try:
-                    with destination:
-                        with open(output, "rb") as previous:
-                            prefix = storage["copy"](
-                                previous, destination, cli.term, seek
-                            )
-                        storage["zeros"](destination, seek - prefix, cli.term)
-                        count = storage["copy"](
-                            source, destination, cli.term, remaining
-                        )
-                    storage["replace"](output, scratch)
-                finally:
-                    storage["cleanup"](scratch)
-            else:
-                before = attrs[6] if attrs is not None and conversion else 0
-                mode = "xb" if attrs is None else ("r+b" if conversion else "wb")
-                with open(output, mode) as destination:
-                    if seek:
-                        destination.seek(min(seek, before))
-                        storage["zeros"](destination, max(0, seek - before), cli.term)
-                    count = storage["copy"](source, destination, cli.term, remaining)
+            before = attrs[6] if attrs is not None and conversion else 0
+            mode = "xb" if attrs is None else ("r+b" if conversion else "wb")
+            with open(output, mode) as destination:
+                if seek:
+                    destination.seek(min(seek, before))
+                    storage["zeros"](destination, max(0, seek - before), cli.term)
+                count = storage["copy"](source, destination, cli.term, remaining)
     if options.get("status") != "none":
         cli.term.write(f"{count} bytes copied")
 

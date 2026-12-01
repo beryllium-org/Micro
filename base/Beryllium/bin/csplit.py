@@ -53,6 +53,7 @@ def csplit(cli, args, storage):
     with storage["binary_input"](cli, paths[0]) as source:
         current = source.readline()
         with storage["Writable"](filename(0)):
+
             def section(target, match, suppress, offset, optional=False):
                 nonlocal made, number, last_match, current
                 output = None

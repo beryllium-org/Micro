@@ -4,7 +4,8 @@ CHANNELS = ("argj", "in", "out", "return")
 def environment(based):
     inherited = getattr(based, "_hidden_environment", ())
     values = {
-        key: value for key, value in based.system_vars.items()
+        key: value
+        for key, value in based.system_vars.items()
         if key not in inherited and key not in CHANNELS
     }
     for key, value in based.user_vars.items():

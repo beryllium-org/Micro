@@ -38,8 +38,12 @@ def join(cli, args, helper):
 
     ordered = helper["ordered"]
     with cli.inputs(paths) as sources:
-        left_rows = ordered(fields(sources[0]), paths[0], lambda row: key(row, left_field))
-        right_rows = ordered(fields(sources[1]), paths[1], lambda row: key(row, right_field))
+        left_rows = ordered(
+            fields(sources[0]), paths[0], lambda row: key(row, left_field)
+        )
+        right_rows = ordered(
+            fields(sources[1]), paths[1], lambda row: key(row, right_field)
+        )
         left = next(left_rows, None)
         right = next(right_rows, None)
         while left is not None or right is not None:

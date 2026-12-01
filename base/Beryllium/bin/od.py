@@ -11,13 +11,54 @@ def od(cli, args, storage):
     skip = quantity(options.get("j", ["0"])[-1])
     remaining = quantity(options["N"][-1]) if "N" in options else None
     width = quantity(options.get("w", ["16"])[-1])
-    named = ("nul", "soh", "stx", "etx", "eot", "enq", "ack", "bel", "bs", "ht",
-             "nl", "vt", "ff", "cr", "so", "si", "dle", "dc1", "dc2", "dc3", "dc4",
-             "nak", "syn", "etb", "can", "em", "sub", "esc", "fs", "gs", "rs", "us")
-    escapes = {0: r"\0", 7: r"\a", 8: r"\b", 9: r"\t", 10: r"\n", 11: r"\v",
-               12: r"\f", 13: r"\r"}
+    named = (
+        "nul",
+        "soh",
+        "stx",
+        "etx",
+        "eot",
+        "enq",
+        "ack",
+        "bel",
+        "bs",
+        "ht",
+        "nl",
+        "vt",
+        "ff",
+        "cr",
+        "so",
+        "si",
+        "dle",
+        "dc1",
+        "dc2",
+        "dc3",
+        "dc4",
+        "nak",
+        "syn",
+        "etb",
+        "can",
+        "em",
+        "sub",
+        "esc",
+        "fs",
+        "gs",
+        "rs",
+        "us",
+    )
+    escapes = {
+        0: r"\0",
+        7: r"\a",
+        8: r"\b",
+        9: r"\t",
+        10: r"\n",
+        11: r"\v",
+        12: r"\f",
+        13: r"\r",
+    }
     shortcuts = {"a": "a", "b": "o1", "c": "c", "d": "u2", "o": "o2", "x": "x2"}
-    specs = options.get("t", []) + [shortcuts[flag] for flag in flags if flag in shortcuts]
+    specs = options.get("t", []) + [
+        shortcuts[flag] for flag in flags if flag in shortcuts
+    ]
     formats = []
     for spec in specs or ["o2"]:
         if not spec:

@@ -42,7 +42,7 @@ def split(cli, args, storage):
                     while offset < len(chunk):
                         if output is None:
                             current = name(part)
-                            output = open(current, "xb")
+                            output = open(current, "wb")
                             part += 1
                         if by_bytes:
                             end = min(offset + limit - used, len(chunk))

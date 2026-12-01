@@ -4,9 +4,14 @@ rename_process("b2sum")
 def b2sum(cli, args, storage):
     # BLAKE2b parameters and word schedule from RFC 7693.
     iv = (
-        0x6A09E667F3BCC908, 0xBB67AE8584CAA73B, 0x3C6EF372FE94F82B,
-        0xA54FF53A5F1D36F1, 0x510E527FADE682D1, 0x9B05688C2B3E6C1F,
-        0x1F83D9ABFB41BD6B, 0x5BE0CD19137E2179,
+        0x6A09E667F3BCC908,
+        0xBB67AE8584CAA73B,
+        0x3C6EF372FE94F82B,
+        0xA54FF53A5F1D36F1,
+        0x510E527FADE682D1,
+        0x9B05688C2B3E6C1F,
+        0x1F83D9ABFB41BD6B,
+        0x5BE0CD19137E2179,
     )
     schedule = (
         (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),
@@ -21,8 +26,14 @@ def b2sum(cli, args, storage):
         (10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0),
     )
     lanes = (
-        (0, 4, 8, 12), (1, 5, 9, 13), (2, 6, 10, 14), (3, 7, 11, 15),
-        (0, 5, 10, 15), (1, 6, 11, 12), (2, 7, 8, 13), (3, 4, 9, 14),
+        (0, 4, 8, 12),
+        (1, 5, 9, 13),
+        (2, 6, 10, 14),
+        (3, 7, 11, 15),
+        (0, 5, 10, 15),
+        (1, 6, 11, 12),
+        (2, 7, 8, 13),
+        (3, 4, 9, 14),
     )
     mask = (1 << 64) - 1
     flags, options, paths = cli.options(args, flags="bct", values="l")
@@ -45,8 +56,7 @@ def b2sum(cli, args, storage):
             total += len(block)
             padded = block + bytes(128 - len(block))
             words = [
-                int.from_bytes(padded[i : i + 8], "little")
-                for i in range(0, 128, 8)
+                int.from_bytes(padded[i : i + 8], "little") for i in range(0, 128, 8)
             ]
             vector = state + list(iv)
             vector[12] ^= total & mask

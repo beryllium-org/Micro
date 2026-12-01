@@ -39,7 +39,9 @@ def escape_at(text, index, octal_prefix=False):
         return chr(int(text[start:stop] or "0", 8) % 256), stop
     if code == "x":
         start = stop = index + 2
-        while stop < min(start + 2, len(text)) and text[stop] in "0123456789abcdefABCDEF":
+        while (
+            stop < min(start + 2, len(text)) and text[stop] in "0123456789abcdefABCDEF"
+        ):
             stop += 1
         if stop > start:
             return chr(int(text[start:stop], 16)), stop

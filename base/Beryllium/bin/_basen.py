@@ -5,10 +5,14 @@ FORMATS = {
     "base32": (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 5, 8),
     "base32hex": (b"0123456789ABCDEFGHIJKLMNOPQRSTUV", 5, 8),
     "base64": (
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 6, 4
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/",
+        6,
+        4,
     ),
     "base64url": (
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", 6, 4
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+        6,
+        4,
     ),
     "z85": (
         b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"

@@ -16,9 +16,13 @@ def tabs(cli, args, helpers):
     flags, options, paths = cli.options(
         normalized, flags="i" if convert else "aI", values="t"
     )
-    stops = [int(value) for value in options.get("t", ["8"])[-1].replace(",", " ").split()]
-    if not stops or stops[0] < 1 or any(
-        left >= right for left, right in zip(stops, stops[1:])
+    stops = [
+        int(value) for value in options.get("t", ["8"])[-1].replace(",", " ").split()
+    ]
+    if (
+        not stops
+        or stops[0] < 1
+        or any(left >= right for left, right in zip(stops, stops[1:]))
     ):
         raise ValueError("tab stops must be positive and increasing")
 
