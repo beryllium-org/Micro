@@ -17,9 +17,11 @@ update_modules:
 	@echo -e "Submodules ready\n\nMake sure to git commit before procceding to make!!"
 remove_all_modules:
 	@echo "Removing all github submodules.."
+	@python3 ../scripts/repair_submodules.py
 	@git submodule deinit --all --force
 modules:
 	@echo "Preparing git submodules.."
+	@python3 ../scripts/repair_submodules.py
 	@git submodule update --init --recursive ..
 	@echo "Submodules ready"
 rootfs:
