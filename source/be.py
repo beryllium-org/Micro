@@ -1345,7 +1345,7 @@ class be:
                 gc.collect()
             except KeyboardInterrupt:
                 term.hold_stdout = False
-                term.write("^C")
+                raise
             except Exception as err:
                 be.based.process_failure(err)
             gc.collect()
@@ -1686,6 +1686,9 @@ class be:
                 be.io.ledset(3)  # act
                 be.based.command.exec(pv[0]["root"] + "/boot/Init.lja")
                 systemprints(1, "Boot complete")
+            except KeyboardInterrupt:
+                pv[0]["Break"] = False
+                systemprints(3, "Init interrupted")
             except OSError:
                 systemprints(3, "Init failed")
             systemprints(2, "History load")
@@ -1713,19 +1716,140 @@ class be:
 
                 if vr("inpt")[0] == "exec":
                     vr("inpt", vr("inpt")[1:])
+                script_path = vr("inpt")[0]
+                frames = []
+                invalid = None
+                stopped = False
                 try:
-                    with be.api.fs.open(vr("inpt")[0], "r") as filee:
-                        for linee in filee:
+                    with be.api.fs.open(script_path, "r") as filee:
+                        if filee is None:
+                            be.based.error(4, script_path)
+                            be.api.setvar("return", "1")
+                            return
+                        while True:
+                            linee = filee.readline()
+                            if not linee:
+                                break
                             if pv[0]["Exit"] or be.chkbreak():
-                                break  # System quit
+                                stopped = True
+                                break
                             linee = linee.strip()
-                            be.based.run(linee)
-                    if (be.based.olddir is not None) and be.based.olddir != (
-                        be.api.fs.cwd_path()
-                    ):
-                        be.api.fs.chdir(be.based.olddir)
+                            if not linee or linee.startswith("#"):
+                                continue
+                            first = linee.split(None, 1)[0]
+                            if frames and frames[-1][3] == 0 and first != "then":
+                                invalid = "expected then"
+                                break
+                            active = frames[-1][2] if frames else True
+                            if first == "if":
+                                condition = linee[2:].strip()
+                                if not condition or (
+                                    ";" in condition
+                                    and len(be.based.parse_pipes(condition)) > 1  # type: ignore[reportArgumentType]
+                                ):
+                                    invalid = "if requires a condition; inline blocks are unsupported"
+                                    break
+                                if len(frames) >= 8:
+                                    invalid = "if nesting exceeds 8 levels"
+                                    break
+                                parent_active = active
+                                selected = False
+                                if parent_active:
+                                    be.api.setvar("return", None)
+                                    be.based.run(condition)
+                                    status = be.api.getvar("return")
+                                    if pv[0]["Break"]:
+                                        pv[0]["Break"] = False
+                                        stopped = True
+                                        be.api.setvar("return", "1")
+                                        break
+                                    selected = status is None or str(status) in (
+                                        "",
+                                        "0",
+                                    )
+                                frames.append(
+                                    [parent_active, selected, selected, 0, False]
+                                )
+                                continue
+                            if first == "then":
+                                if linee != "then" or not frames or frames[-1][3] != 0:
+                                    invalid = "unexpected or malformed then"
+                                    break
+                                frame = frames[-1]
+                                frame[3] = 1
+                                continue
+                            if first == "elif":
+                                if not frames or frames[-1][3] != 1 or frames[-1][4]:
+                                    invalid = "unexpected elif"
+                                    break
+                                condition = linee[4:].strip()
+                                if not condition or (
+                                    ";" in condition
+                                    and len(be.based.parse_pipes(condition)) > 1  # type: ignore[reportArgumentType]
+                                ):
+                                    invalid = "elif requires a condition; inline blocks are unsupported"
+                                    break
+                                frame = frames[-1]
+                                selected = False
+                                if frame[0] and not frame[1]:
+                                    be.api.setvar("return", None)
+                                    be.based.run(condition)
+                                    status = be.api.getvar("return")
+                                    if pv[0]["Break"]:
+                                        pv[0]["Break"] = False
+                                        stopped = True
+                                        be.api.setvar("return", "1")
+                                        break
+                                    selected = status is None or str(status) in (
+                                        "",
+                                        "0",
+                                    )
+                                frame[1] = frame[1] or selected
+                                frame[2] = frame[0] and frame[1] and selected
+                                frame[3] = 0
+                                continue
+                            if first == "else":
+                                if (
+                                    linee != "else"
+                                    or not frames
+                                    or frames[-1][3] != 1
+                                    or frames[-1][4]
+                                ):
+                                    invalid = "unexpected or malformed else"
+                                    break
+                                frame = frames[-1]
+                                frame[4] = True
+                                frame[2] = frame[0] and not frame[1]
+                                frame[1] = True
+                                continue
+                            if first == "fi":
+                                if linee != "fi" or not frames or frames[-1][3] != 1:
+                                    invalid = "unexpected or malformed fi"
+                                    break
+                                frames.pop()
+                                continue
+                            if first in ("while", "for", "do", "done"):
+                                invalid = "unsupported block keyword: " + first
+                                break
+                            if active:
+                                be.based.run(linee)
+                    if not stopped and invalid is None and frames:
+                        invalid = "unterminated if block"
+                    if invalid is not None:
+                        term.write("Based: " + invalid)
+                        be.api.setvar("return", "1")
                 except OSError:
-                    be.based.error(4, vr("inpt")[0])
+                    be.based.error(4, script_path)
+                    be.api.setvar("return", "1")
+                finally:
+                    try:
+                        if (be.based.olddir is not None) and be.based.olddir != (
+                            be.api.fs.cwd_path()
+                        ):
+                            be.api.fs.chdir(be.based.olddir)
+                    except OSError:
+                        be.based.error(4, script_path)
+                        be.api.setvar("return", "1")
 
             def var(inpt: str):  # variables setter / editor
                 valid = True
@@ -1887,11 +2011,18 @@ class be:
                 try:
                     exec(inpt)
                 except KeyboardInterrupt:
-                    term.write("^C")
-                    if (  # Restore dir
-                        be.based.olddir is not None
-                    ) and be.based.olddir != be.api.fs.cwd_path():
-                        be.api.fs.chdir(be.based.olddir)
+                    try:
+                        if (be.based.olddir is not None) and (
+                            be.based.olddir != be.api.fs.cwd_path()
+                        ):
+                            be.api.fs.chdir(be.based.olddir)
+                    except OSError:
+                        pass
+                    finally:
+                        end_process()
+                    pv[0]["Break"] = False
+                    be.api.setvar("return", "1")
+                    raise
                 except Exception as err:
                     be.based.process_failure(err)
                 end_process()
@@ -1911,7 +2042,15 @@ class be:
                     be.api.setvar("return", "1")
                     return
 
-                prog = be.api.code_load(inpt[offs])
+                try:
+                    prog = be.api.code_load(inpt[offs])
+                    if prog is None:
+                        be.api.setvar("return", "1")
+                        return
+                except OSError:
+                    be.based.error(4, inpt[offs])
+                    be.api.setvar("return", "1")
+                    return
                 launch_process(be.api.fs.resolve(inpt[offs]))
                 del inpt
 
@@ -1930,11 +2069,18 @@ class be:
                         exec(prog, locals())
                 except KeyboardInterrupt:
                     term.hold_stdout = False
-                    term.write("^C")
-                    if (  # Restore dir
-                        be.based.olddir is not None
-                    ) and be.based.olddir != be.api.fs.cwd_path():
-                        be.api.fs.chdir(be.based.olddir)
+                    pv[0]["Break"] = False
+                    be.api.setvar("return", "1")
+                    try:
+                        if (be.based.olddir is not None) and (
+                            be.based.olddir != be.api.fs.cwd_path()
+                        ):
+                            be.api.fs.chdir(be.based.olddir)
+                    except OSError:
+                        pass
+                    finally:
+                        end_process()
+                    raise
                 except Exception as err:
                     be.based.process_failure(err)
                 gc.collect()
@@ -2250,20 +2396,39 @@ class be:
                 be.api.setvar(
                     "argj", executable + ("" if argv is None else (" " + argv))
                 )
-                be.based.command.exec(pv[0]["root"] + "/bin/" + executable + ".lja ")
+                try:
+                    be.based.command.exec(
+                        pv[0]["root"] + "/bin/" + executable + ".lja "
+                    )
+                except KeyboardInterrupt:
+                    be.api.setvar("argj", bckargj)
+                    if ledmine:
+                        be.based.pled = False
+                        be.io.ledset(1)
+                    else:
+                        be.io.ledset(oldled)
+                    raise
                 be.api.setvar("argj", bckargj)
                 del bckargj
             elif inints:  # internal commands
-                if argv is None:
-                    exec(f'be.based.command.{executable}("")')
-                else:
-                    exec(
-                        "be.based.command."
-                        + executable
-                        + "('"
-                        + argv.replace("'", "\\'")
-                        + "')"
-                    )
+                try:
+                    if argv is None:
+                        exec(f'be.based.command.{executable}("")')
+                    else:
+                        exec(
+                            "be.based.command."
+                            + executable
+                            + "('"
+                            + argv.replace("'", "\\'")
+                            + "')"
+                        )
+                except KeyboardInterrupt:
+                    if ledmine:
+                        be.based.pled = False
+                        be.io.ledset(1)
+                    else:
+                        be.io.ledset(oldled)
+                    raise
             elif argv is not None and argv.startswith("="):  # variable operation
                 be.based.command.var(executable + " " + argv)
             else:  # error
@@ -2672,6 +2837,7 @@ class be:
                                 or ">>" in [r[0] for r in segd["redirs"]]
                             )
                             cdata = None
+                            interrupted = False
                             try:
                                 # Mark the run as driver-owned so its
                                 # tail does not double-print/clear.
@@ -2687,12 +2853,19 @@ class be:
                                 Without this, it will be caught in a
                                 higher-up-the-stack `except KeyboardInterrupt`.
                                 """
-                                term.write("^C")
+                                pv[0]["Break"] = False
+                                be.api.setvar("return", "1")
+                                backtrack_to_process(stored_pid)
+                                interrupted = True
                             except Exception as Err:
                                 term.flush_writes()
                                 be.based.error(20, format_exception(Err))
                                 backtrack_to_process(stored_pid)
-                            be.based._in_driver = False
+                            finally:
+                                be.based._in_driver = False
+                            if interrupted:
+                                term.write("^C")
+                                break
                             outv = be.api.getvar("out")
                             if docap:
                                 # $out set by the command takes
