@@ -3,7 +3,7 @@ vr("cat.helper", {"be": be, "pv": pv, "term": term})
 try:
     exec(be.api.code_load("/bin/coreutils/_scriptutil.py"), vr("cat.helper"))
     vr("cat.prefix", f"{colors.blue_t}cat{colors.endc}")
-    vr("cat.paths", be.based.lex(be.api.getvar("argj"))[1:])
+    vr("cat.paths", be.based.lex(be.api.getvar("argj"), protect=True)[1:])
     if "--" in vr("cat.paths"):
         vr("cat.paths").remove("--")
     be.api.setvar("return", "0")

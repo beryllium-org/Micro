@@ -1,2 +1,2 @@
 ledset 0
-fpexec /bin/sort.py
+fpexec /bin/coreutils/_cli.py

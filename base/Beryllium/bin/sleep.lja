@@ -1,2 +1,2 @@
 ledset 0
-fpexec /bin/sleep.py
+fpexec /bin/coreutils/_cli.py

@@ -1,4 +1,5 @@
 be.api.setvar("return", "1")
+
 vr(
     "_cli.scope",
     {
@@ -6,19 +7,15 @@ vr(
         "pv": pv,
         "term": term,
         "colors": colors,
-        "gc": gc,
+        "rename_process": rename_process,
         "vr": vr,
-        "vra": vra,
-        "vrp": vrp,
         "vrd": vrd,
         "get_pid": get_pid,
-        "rename_process": rename_process,
     },
 )
 try:
     exec(be.api.code_load("/bin/coreutils/_textutil.py"), vr("_cli.scope"))
-    vr("_cli.scope")["run_stage"](vr("_cli.stage"))
+    vr("_cli.scope")["run_command"]()
 finally:
     vr("_cli.scope").clear()
     vrd("_cli.scope")
-    vrd("_cli.stage")

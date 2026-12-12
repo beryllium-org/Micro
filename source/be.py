@@ -690,6 +690,8 @@ class be:
                     del be.based.user_vars[var]
                 if data is not None:
                     be.based.user_vars.update({var: data})
+                elif be.based._exports:
+                    be.based._exports.discard(var)
 
         def xarg(rinpt: str = None, fn: bool = False) -> dict:
             """
@@ -724,7 +726,7 @@ class be:
             if rinpt is None:
                 rinpt = be.based.user_vars["argj"]
 
-            lexed = be.based._lex_scan(rinpt)
+            lexed = be.based._lex_scan(rinpt, protect=True)
 
             options = {}
             multi_options = {}
@@ -739,6 +741,9 @@ class be:
             def _expand_seg(seg: str):
                 # $vars and GPIO pseudo-vars expand at segment start;
                 # returns seg untouched when nothing matches
+                seg, protected = be.based._unprotect(seg)
+                if protected or seg.startswith("$("):
+                    return seg
                 if seg.startswith("$"):
                     return be.api.adv_input(seg[1:])
                 if seg.startswith("gp#") and seg[3:] in be.devices["gpiochip"][0].pins:
@@ -1338,17 +1343,17 @@ class be:
             Scope doesn't change.
             """
             prog = be.api.code_load(filen)
-            gc.collect()
+            be.based._collect()
             try:
                 exec(prog)
                 del prog
-                gc.collect()
+                be.based._collect()
             except KeyboardInterrupt:
                 term.hold_stdout = False
                 raise
             except Exception as err:
                 be.based.process_failure(err)
-            gc.collect()
+            be.based._collect()
 
         def console_connected() -> bool:
             for i in pv[0]["consoles"].keys():
@@ -1497,12 +1502,15 @@ class be:
         }
 
     class based:
+        _protected_dollar = "\ue000"
         silent = False
         olddir = None
         pled = False  # persistent led state for nested exec
         # True while shell()'s segment loop owns run()/_capture_run.
         _in_driver = False
         alias_dict = {}
+        _exports = None
+        _loop_cache = None
 
         user_vars = {
             "history-file": "/home/board/.history",
@@ -1533,6 +1541,7 @@ class be:
         }
         del uname, board_id
 
+        @staticmethod
         def get_internal() -> list:
             intlist = dir(be.based.command)
             intlist.remove("__module__")
@@ -1544,6 +1553,7 @@ class be:
                     intlist.remove(item)
             return intlist
 
+        @staticmethod
         def get_bins() -> list:
             try:
                 return [
@@ -1561,6 +1571,8 @@ class be:
                 be.based.error([number])
                 where [number] is one of the error below
             """
+            if be.api.getvar("return") in (None, "", "0", 0):
+                be.api.setvar("return", "1")
             be.io.ledset(5)  # error
             time.sleep(0.1)
             errs = {
@@ -1591,7 +1603,8 @@ class be:
             be.io.ledset(1)
 
         def process_failure(err) -> None:
-            # Report a process failure properly. Pass an exception.
+            # An unset status is success to the shell, even after a traceback.
+            be.api.setvar("return", "1")
             namee = pvd[get_pid()][0]
             pid = get_pid()
             ownd = pvd[get_pid()][2]
@@ -1710,142 +1723,331 @@ class be:
             be.deinit_consoles()
             return pv[0]["Exit_code"]
 
-        class command:
-            def exec(inpt: str) -> None:
-                vr("inpt", inpt.split(" "))
+        def _script_line(raw, block=True, loop=False):
+            previous = be.based._in_driver
+            be.based._in_driver = False
+            try:
+                # Legacy .lja lines (notably Python payloads) are raw commands.
+                if block and raw.split(None, 1)[0] != "pexec":
+                    return be.based._drive_line(raw, loop=loop)
+                else:
+                    be.based.run(raw)
+            finally:
+                be.based._in_driver = previous
 
-                if vr("inpt")[0] == "exec":
-                    vr("inpt", vr("inpt")[1:])
-                script_path = vr("inpt")[0]
-                frames = []
-                invalid = None
-                stopped = False
+        def _block_word(line):
+            # Match the raw first word: quoted or escaped keywords are commands.
+            end = 0
+            while end < len(line) and line[end] not in " \t;|<>":
+                if line[end] == "&" and line[end : end + 2] == "&&":
+                    break
+                if end == 5:
+                    return None
+                end += 1
+            word = line[:end]
+            if word in (
+                "if",
+                "then",
+                "elif",
+                "else",
+                "fi",
+                "while",
+                "until",
+                "for",
+                "do",
+                "done",
+            ):
+                return word
+
+        def _predicate(expr, dispatch, until=False):
+            be.api.setvar("return", None)
+            incoming = be.api.getvar("in")
+            try:
+                dispatch(expr)
+            finally:
+                be.api.setvar("in", incoming)
+            status = be.api.getvar("return")
+            success = status is None or str(status) in ("", "0")
+            return not success if until else success
+
+        def _for_header(expr, frame):
+            fields = expr.split(None, 2)
+            tokens = be.based._lex_scan(" ".join(fields[:2]), header=True)
+            if len(tokens) < 2 or tokens[1] != ("in", False):
+                raise ValueError("expected for NAME in WORDS")
+            name, quoted = tokens[0]
+            if (
+                quoted
+                or not name
+                or name[0].isdigit()
+                or not all(c.isalpha() or c.isdigit() or c == "_" for c in name)
+                or name in ("argj", "in", "out", "return")
+                or name in be.based.system_vars
+            ):
+                raise ValueError("invalid for variable")
+            frame["expect"] = "do"
+            words = fields[2] if len(fields) > 2 else ""
+            if "$(" in words:
+                words, _ = be.based._expand(words, active=frame["parent"])
+            tokens = be.based._lex_scan(words, header=True, protect=True)
+            frame["active"] = frame["parent"] and bool(tokens)
+            if frame["active"]:
+                # Expand once on loop entry, never while skipping a branch.
+                frame["name"] = name
+                for index, (value, _) in enumerate(tokens):
+                    value, protected = be.based._unprotect(value)
+                    if (
+                        not protected
+                        and value.startswith("$")
+                        and not value.startswith("$(")
+                    ):
+                        value = be.api.adv_input(value[1:])
+                    tokens[index] = value
+                frame["items"] = iter(tokens)
+
+        def _control(first_line, readline, dispatch, source=None):
+            previous = be.based._loop_cache
+            try:
+                return be.based._block(first_line, readline, dispatch, source)
+            finally:
+                be.based._loop_cache = previous
+
+        def _block(first_line, readline, dispatch, source):
+            """Collect a complete prompt block first; stream scripts outside loops."""
+            collecting = source is None
+            frames = []
+            # Nested loops rewind into the outer loop's window, never a copy.
+            replay = []
+            owner = None
+            cache_owner = None
+            skipping = None
+            pos = size = 0
+            result = "0"
+            while not pv[0]["Exit"]:
+                if be.chkbreak():
+                    raise KeyboardInterrupt
+                if not frames:
+                    line = first_line
+                elif pos < len(replay):
+                    line = replay[pos]
+                    if source:
+                        source[0], line = line
+                    pos += 1
+                else:
+                    line = readline()
+                    if not line:
+                        if source:
+                            source[0] = frames[-1]["opened"]
+                        return "unterminated " + frames[-1]["kind"] + " block"
+                    if source:
+                        source[0] += 1
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    # The prompt and all nested loops share one bounded window.
+                    if collecting or (owner is not None and owner["active"]):
+                        size += len(line)
+                        if size > 4096 or pos >= 128:
+                            if collecting:
+                                return "interactive block exceeds replay limit"
+                            return "loop exceeds replay limit"
+                        replay.append((source[0], line) if source else line)
+                        pos += 1
+
+                word = be.based._block_word(line)
+                frame = frames[-1] if frames else None
+                active = (
+                    not collecting
+                    and skipping is None
+                    and (frame is None or frame["active"])
+                )
+                if frame and frame["expect"]:
+                    if line != frame["expect"]:
+                        return "expected " + frame["expect"]
+                    frame["expect"] = None
+                    if word == "do" and active:
+                        if owner is None:
+                            owner = frame
+                        frame["start"] = pos
+                        if frame["kind"] == "for":
+                            be.api.setvar(frame["name"], next(frame["items"]))
+                    continue
+
+                if word in ("if", "while", "until", "for", "elif"):
+                    if len(line) > 4096:
+                        return "control header exceeds length limit"
+                    expr = line[len(word) :].strip()
+                    if not expr or expr.startswith("#") or line[len(word)] not in " \t":
+                        return "malformed " + word + " header"
+                    if word == "elif":
+                        if not frame or frame["kind"] != "if" or frame["else"]:
+                            return "unexpected elif"
+                        active = (
+                            skipping is None
+                            and frame["parent"]
+                            and not frame["matched"]
+                        )
+                    else:
+                        if len(frames) >= 8:
+                            return "control nesting exceeds 8 levels"
+                        frame = {"kind": word, "parent": active}
+                        if source:
+                            frame["opened"] = source[0]
+                        frames.append(frame)
+                        if active:
+                            result = "0"
+                            if word != "if" and be.based._loop_cache is None:
+                                # Root, bounded command lookup table, GC countdown.
+                                cache_owner = frame
+                                be.based._loop_cache = [pv[0]["root"], {}, 0]
+                    # Validate even skipped headers, without running their commands.
+                    try:
+                        if word == "for":
+                            be.based._for_header(expr, frame)
+                            continue
+                        if not source or not expr.startswith("pexec "):
+                            be.based.parse_pipes(expr, condition=True)
+                    except ValueError as err:
+                        return str(err)
+                    selected = active and be.based._predicate(
+                        expr, dispatch, word == "until"
+                    )
+                    frame["active"] = selected
+                    if word in ("while", "until"):
+                        frame["expr"] = expr
+                        frame["expect"] = "do"
+                    else:
+                        frame["matched"] = selected or frame.get("matched", False)
+                        frame["else"] = False
+                        frame["expect"] = "then"
+                    continue
+
+                if word is None:
+                    if active:
+                        be.api.setvar("return", None)
+                        action = dispatch(line, loop=owner is not None)
+                        if action:
+                            if action not in ("break", "continue"):
+                                return action
+                            # Scan through the matching done, including nested syntax.
+                            for idx in range(len(frames) - 1, -1, -1):
+                                if frames[idx]["kind"] != "if":
+                                    skipping = frames[idx]
+                                    if action == "break":
+                                        skipping["active"] = False
+                                    break
+                        result = be.api.getvar("return")
+                    continue
+                if not frame or line != word or word in ("then", "do"):
+                    return "unexpected or malformed " + word
+                if word == "else":
+                    if frame["kind"] != "if" or frame["else"]:
+                        return "unexpected else"
+                    frame["else"] = True
+                    frame["active"] = frame["parent"] and not frame["matched"]
+                    continue
+                if (word == "fi") != (frame["kind"] == "if"):
+                    return "unexpected " + word
+                if frame is skipping:
+                    skipping = None
+                    active = frame["active"]
+                if word == "done" and active:
+                    if term.is_interrupted():
+                        raise KeyboardInterrupt
+                    if frame["kind"] in ("while", "until"):
+                        again = be.based._predicate(
+                            frame["expr"], dispatch, frame["kind"] == "until"
+                        )
+                    else:
+                        try:
+                            item = next(frame["items"])
+                            be.api.setvar(frame["name"], item)
+                            again = True
+                        except StopIteration:
+                            again = False
+                    if again:
+                        pos = frame["start"]
+                        continue
+                if frame is cache_owner:
+                    be.based._loop_cache = cache_owner = None
+                if frame is owner:
+                    owner = None
+                    if source:
+                        replay = []
+                        pos = size = 0
+                frames.pop()
+                if frame["parent"]:
+                    be.api.setvar("return", result)
+                if not frames:
+                    if collecting:
+                        # Revisit the header only after its matching fi/done.
+                        collecting = False
+                        pos = 0
+                        continue
+                    return None
+
+        class command:
+            def exec(inpt: str, wrapper=False) -> None:
+                args = inpt.split(None, 2)
+                if args and args[0] == "exec":
+                    args = args[1:]
+                if not args:
+                    be.based.error(9)
+                    be.api.setvar("return", "1")
+                    return
+                script_path = args[0]
+                # Mutable cursor shared only with this invocation's block reader.
+                source = [0]
                 try:
                     with be.api.fs.open(script_path, "r") as filee:
                         if filee is None:
                             be.based.error(4, script_path)
                             be.api.setvar("return", "1")
                             return
-                        while True:
-                            linee = filee.readline()
-                            if not linee:
+                        while not pv[0]["Exit"]:
+                            if be.chkbreak():
+                                raise KeyboardInterrupt
+                            line = filee.readline()
+                            if not line:
                                 break
-                            if pv[0]["Exit"] or be.chkbreak():
-                                stopped = True
-                                break
-                            linee = linee.strip()
-                            if not linee or linee.startswith("#"):
+                            source[0] += 1
+                            line = line.strip()
+                            if not line or line.startswith("#"):
                                 continue
-                            first = linee.split(None, 1)[0]
-                            if frames and frames[-1][3] == 0 and first != "then":
-                                invalid = "expected then"
-                                break
-                            active = frames[-1][2] if frames else True
-                            if first == "if":
-                                condition = linee[2:].strip()
-                                if not condition or (
-                                    ";" in condition
-                                    and len(be.based.parse_pipes(condition)) > 1  # type: ignore[reportArgumentType]
-                                ):
-                                    invalid = "if requires a condition; inline blocks are unsupported"
-                                    break
-                                if len(frames) >= 8:
-                                    invalid = "if nesting exceeds 8 levels"
-                                    break
-                                parent_active = active
-                                selected = False
-                                if parent_active:
-                                    be.api.setvar("return", None)
-                                    be.based.run(condition)
-                                    status = be.api.getvar("return")
-                                    if pv[0]["Break"]:
-                                        pv[0]["Break"] = False
-                                        stopped = True
-                                        be.api.setvar("return", "1")
-                                        break
-                                    selected = status is None or str(status) in (
-                                        "",
-                                        "0",
-                                    )
-                                frames.append(
-                                    [parent_active, selected, selected, 0, False]
+                            invalid = None
+                            if be.based._block_word(line):
+                                invalid = be.based._control(
+                                    line, filee.readline, be.based._script_line, source
                                 )
-                                continue
-                            if first == "then":
-                                if linee != "then" or not frames or frames[-1][3] != 0:
-                                    invalid = "unexpected or malformed then"
-                                    break
-                                frame = frames[-1]
-                                frame[3] = 1
-                                continue
-                            if first == "elif":
-                                if not frames or frames[-1][3] != 1 or frames[-1][4]:
-                                    invalid = "unexpected elif"
-                                    break
-                                condition = linee[4:].strip()
-                                if not condition or (
-                                    ";" in condition
-                                    and len(be.based.parse_pipes(condition)) > 1  # type: ignore[reportArgumentType]
-                                ):
-                                    invalid = "elif requires a condition; inline blocks are unsupported"
-                                    break
-                                frame = frames[-1]
-                                selected = False
-                                if frame[0] and not frame[1]:
-                                    be.api.setvar("return", None)
-                                    be.based.run(condition)
-                                    status = be.api.getvar("return")
-                                    if pv[0]["Break"]:
-                                        pv[0]["Break"] = False
-                                        stopped = True
-                                        be.api.setvar("return", "1")
-                                        break
-                                    selected = status is None or str(status) in (
-                                        "",
-                                        "0",
-                                    )
-                                frame[1] = frame[1] or selected
-                                frame[2] = frame[0] and frame[1] and selected
-                                frame[3] = 0
-                                continue
-                            if first == "else":
-                                if (
-                                    linee != "else"
-                                    or not frames
-                                    or frames[-1][3] != 1
-                                    or frames[-1][4]
-                                ):
-                                    invalid = "unexpected or malformed else"
-                                    break
-                                frame = frames[-1]
-                                frame[4] = True
-                                frame[2] = frame[0] and not frame[1]
-                                frame[1] = True
-                                continue
-                            if first == "fi":
-                                if linee != "fi" or not frames or frames[-1][3] != 1:
-                                    invalid = "unexpected or malformed fi"
-                                    break
-                                frames.pop()
-                                continue
-                            if first in ("while", "for", "do", "done"):
-                                invalid = "unsupported block keyword: " + first
+                            elif line.split(None, 1)[0] in ("!", "continue") or (
+                                "$(" in line and not line.startswith("pexec ")
+                            ):
+                                invalid = be.based._script_line(line)
+                            elif wrapper:
+                                # A /bin launcher returns its payload's $out to the driver.
+                                be.based.run(line)
+                            else:
+                                be.based._script_line(line, False)
+                            if invalid:
+                                term.write(
+                                    f"Based: {script_path}:{source[0]}: {invalid}"
+                                )
+                                be.api.setvar("return", "1")
                                 break
-                            if active:
-                                be.based.run(linee)
-                    if not stopped and invalid is None and frames:
-                        invalid = "unterminated if block"
-                    if invalid is not None:
-                        term.write("Based: " + invalid)
-                        be.api.setvar("return", "1")
+                except be.based._ExpansionError as err:
+                    term.write(f"Based: {script_path}:{source[0]}: {err}")
+                    be.api.setvar("return", "1")
+                except KeyboardInterrupt:
+                    be.api.setvar("return", "1")
+                    raise
                 except OSError:
                     be.based.error(4, script_path)
                     be.api.setvar("return", "1")
                 finally:
                     try:
-                        if (be.based.olddir is not None) and be.based.olddir != (
-                            be.api.fs.cwd_path()
-                        ):
+                        if (
+                            be.based.olddir is not None
+                        ) and be.based.olddir != be.api.fs.cwd_path():
                             be.api.fs.chdir(be.based.olddir)
                     except OSError:
                         be.based.error(4, script_path)
@@ -1884,14 +2086,8 @@ class be:
                     if valid:
                         new_var = ""
                         if inpt[2].startswith('"'):
-                            countt = len(inpt)
-                            if inpt[2].endswith('"'):
-                                new_var = str(inpt[2])[1:-1]
-                            elif (countt > 3) and (inpt[countt - 1].endswith('"')):
-                                new_var += str(inpt[2])[1:] + " "
-                                for i in range(3, countt - 1):
-                                    new_var += inpt[i] + " "
-                                new_var += str(inpt[countt - 1])[:-1]
+                            if inpt[-1].endswith('"'):
+                                new_var = " ".join(inpt[2:])[1:-1]
                             else:
                                 be.based.error(1)
                                 valid = False
@@ -1930,6 +2126,7 @@ class be:
                             if not (be.based.system_vars["SECURITY"] == "on"):
                                 be.based.system_vars[inpt[0]] = new_var
                             else:
+                                valid = False
                                 term.write(
                                     colors.error
                                     + "Cannot edit system variables, security is enabled."
@@ -1956,8 +2153,11 @@ class be:
                             or inpt[0] in be.based.user_vars
                         ):
                             be.based.user_vars[inpt[0]] = new_var
+                    if not valid:
+                        be.api.setvar("return", "1")
                 except IndexError:
                     be.based.error(1)
+                    be.api.setvar("return", "1")
 
             def unset(inpt: str) -> None:  # del variables
                 inpt = inpt.split(" ")
@@ -1977,17 +2177,22 @@ class be:
                             if not (be.based.system_vars["SECURITY"] == "on"):
                                 del be.based.system_vars[a]
                             else:
+                                be.api.setvar("return", "1")
                                 term.write(
                                     colors.error
                                     + "Cannot edit system variables, security is enabled."
                                     + colors.endc
                                 )
-                        elif a in be.based.user_vars:
-                            del be.based.user_vars[a]
+                        elif a in be.based.user_vars or (
+                            be.based._exports and a in be.based._exports
+                        ):
+                            be.api.setvar(a, None)
                         else:
-                            raise IndexError
+                            be.based.error(2)
+                            be.api.setvar("return", "1")
                 else:
                     be.based.error(1)
+                    be.api.setvar("return", "1")
 
             def history(inpt):  # history frontend
                 inpt = inpt.split(" ")
@@ -2003,29 +2208,21 @@ class be:
                     be.history.save(be.based.user_vars["history-file"])
                 else:
                     term.write(f"{colors.magenta_t}Based{colors.endc}: Invalid option")
+                    be.api.setvar("return", "1")
 
             def pexec(inpt):  # Python exec
                 launch_process("pexec")
-                inpt = compile(inpt, "pexec", "exec")
-                gc.collect()
                 try:
+                    inpt = compile(inpt, "pexec", "exec")
+                    gc.collect()
                     exec(inpt)
                 except KeyboardInterrupt:
-                    try:
-                        if (be.based.olddir is not None) and (
-                            be.based.olddir != be.api.fs.cwd_path()
-                        ):
-                            be.api.fs.chdir(be.based.olddir)
-                    except OSError:
-                        pass
-                    finally:
-                        end_process()
-                    pv[0]["Break"] = False
-                    be.api.setvar("return", "1")
+                    be.based._interrupt()
                     raise
                 except Exception as err:
                     be.based.process_failure(err)
-                end_process()
+                finally:
+                    end_process()
 
             def fpexec(inpt):  # Python script exec
                 fpargs = []
@@ -2051,42 +2248,49 @@ class be:
                     be.based.error(4, inpt[offs])
                     be.api.setvar("return", "1")
                     return
+                except Exception as err:
+                    term.write("Based: " + inpt[offs] + ": " + str(err))
+                    be.api.setvar("return", "1")
+                    return
                 launch_process(be.api.fs.resolve(inpt[offs]))
                 del inpt
 
                 try:
                     if not ("t" in fpargs or "l" in fpargs):
                         del fpargs
-                        gc.collect()
+                        be.based._collect()
                         exec(prog)
                     elif "i" in fpargs:
                         del fpargs
-                        gc.collect()
+                        be.based._collect()
                         exec(prog, {}, {})
                     elif "l" in fpargs:
                         del fpargs
-                        gc.collect()
+                        be.based._collect()
                         exec(prog, locals())
                 except KeyboardInterrupt:
-                    term.hold_stdout = False
-                    pv[0]["Break"] = False
-                    be.api.setvar("return", "1")
-                    try:
-                        if (be.based.olddir is not None) and (
-                            be.based.olddir != be.api.fs.cwd_path()
-                        ):
-                            be.api.fs.chdir(be.based.olddir)
-                    except OSError:
-                        pass
-                    finally:
-                        end_process()
+                    be.based._interrupt()
                     raise
                 except Exception as err:
                     be.based.process_failure(err)
-                gc.collect()
-                end_process()
+                finally:
+                    end_process()
+                be.based._collect()
 
-        def lex(inpt: str) -> list:
+        def _interrupt():
+            term.hold_stdout = False
+            pv[0]["Break"] = False
+            be.api.setvar("return", "1")
+            try:
+                if (
+                    be.based.olddir is not None
+                    and be.based.olddir != be.api.fs.cwd_path()
+                ):
+                    be.api.fs.chdir(be.based.olddir)
+            except OSError:
+                pass
+
+        def lex(inpt: str, protect=False) -> list:
             """
             Quote-aware tokenizer for full command lines.
             Words are split on unquoted spaces. Single quotes protect
@@ -2095,19 +2299,53 @@ class be:
             character anywhere outside single quotes. Quote characters
             themselves are dropped.
             """
-            return [word for word, _ in be.based._lex_scan(inpt)]
+            return [word for word, _ in be.based._lex_scan(inpt, protect=protect)]
 
-        def _lex_scan(inpt: str) -> list:
+        @staticmethod
+        def _unprotect(text: str):
+            marker = be.based._protected_dollar
+            if marker not in text:
+                return text, False
+            result = ""
+            protected = text.startswith(marker + "$")
+            i = 0
+            while i < len(text):
+                if text[i] == marker and text[i + 1 : i + 2] in (marker, "$"):
+                    i += 1
+                result += text[i]
+                i += 1
+            return result, protected
+
+        @staticmethod
+        def _lex_scan(inpt: str, header=False, protect=False, tail=0) -> list:
             # -> [(word, quoted)]; quoted marks tokens built via quotes or
             # escapes: they must never be parsed as options by xarg
+            # With tail=N, return the Nth word and the untouched argument tail.
             out = []
+            marker = be.based._protected_dollar
             buf = ""
             quoted = False
             open_ = False  # token started; tracks explicitly empty tokens
             esc = sq = dq = False
-            for c in inpt:
-                if esc:
-                    buf += c
+            amp = False
+            for offset, c in enumerate(inpt):
+                if header:
+                    if amp and c == "&":
+                        raise ValueError("unexpected operator in for list")
+                    amp = c == "&" and not (esc or sq or dq)
+                if esc or (sq and protect == "assign" and c == "$"):
+                    # Option parsers may split off a prefix before expansion.
+                    if (
+                        protect
+                        and c == "$"
+                        and (
+                            esc
+                            or not buf
+                            or (buf.endswith("=") and buf.count("=") == 1)
+                        )
+                    ):
+                        buf += marker
+                    buf += marker * 2 if c == marker and protect else c
                     esc = False
                     quoted = True
                     open_ = True
@@ -2129,24 +2367,320 @@ class be:
                         dq = not dq
                         quoted = True
                         open_ = True
-                elif c == " ":
+                elif header and not (sq or dq) and c == ";":
+                    raise ValueError("inline blocks are unsupported")
+                elif header and not (sq or dq) and c in "|<>":
+                    raise ValueError("unexpected operator in for list")
+                elif c == " " or (header and c == "\t"):
                     if sq or dq:
                         buf += c
                         quoted = True
                         open_ = True
                     elif open_:
-                        out.append((buf, quoted))
+                        if tail:
+                            tail -= 1
+                            if not tail:
+                                return [buf, inpt[offset + 1 :].lstrip(" ")]
+                        else:
+                            out.append((buf, quoted))
+                        if header and len(out) >= 128:
+                            raise ValueError("control header exceeds word limit")
                         buf = ""
                         quoted = False
                         open_ = False
                 else:
-                    buf += c
+                    buf += marker * 2 if c == marker and protect else c
                     open_ = True
+            if tail:
+                return [buf if tail == 1 else "", ""]
+            if header and (esc or sq or dq):
+                raise ValueError("unfinished quote or escape in header")
             if open_:
                 out.append((buf, quoted))
             return out
 
-        def parse_pipes(inpt: str):
+        class _ExpansionError(Exception):
+            pass
+
+        _precedence = {
+            "|": 1,
+            "^": 2,
+            "&": 3,
+            "==": 4,
+            "!=": 4,
+            "<": 5,
+            "<=": 5,
+            ">": 5,
+            ">=": 5,
+            "<<": 6,
+            ">>": 6,
+            "+": 7,
+            "-": 7,
+            "*": 8,
+            "/": 8,
+            "%": 8,
+            "u+": 9,
+            "u-": 9,
+            "~": 9,
+        }
+
+        def _arithmetic(expr):
+            # Two bounded stacks; no Python source, calls or recursive variable eval.
+            error = be.based._ExpansionError
+            if len(expr) > 256:
+                raise error("arithmetic expression too long")
+            prec = be.based._precedence
+            values = []
+            ops = []
+
+            def push(value):
+                if value < -2147483648 or value > 2147483647:
+                    raise error("arithmetic overflow")
+                values.append(value)
+
+            def reduce_one():
+                op = ops.pop()
+                b = values.pop()
+                if op in ("u+", "u-", "~"):
+                    push(-b if op == "u-" else ~b if op == "~" else b)
+                    return
+                a = values.pop()
+                if op == "+":
+                    push(a + b)
+                elif op == "-":
+                    push(a - b)
+                elif op == "*":
+                    push(a * b)
+                elif op in ("/", "%"):
+                    if not b:
+                        raise error("division by zero")
+                    # Shell division truncates toward zero, not toward -infinity.
+                    q = abs(a) // abs(b)
+                    if (a < 0) != (b < 0):
+                        q = -q
+                    push(q if op == "/" else a - q * b)
+                elif op in ("<<", ">>"):
+                    if not 0 <= b < 32:
+                        raise error("invalid shift count")
+                    push(a << b if op == "<<" else a >> b)
+                elif op == "&":
+                    push(a & b)
+                elif op == "|":
+                    push(a | b)
+                elif op == "^":
+                    push(a ^ b)
+                elif op == "==":
+                    push(int(a == b))
+                elif op == "!=":
+                    push(int(a != b))
+                elif op == "<":
+                    push(int(a < b))
+                elif op == ">":
+                    push(int(a > b))
+                elif op == "<=":
+                    push(int(a <= b))
+                else:
+                    push(int(a >= b))
+
+            i = 0
+            operand = True
+            while i < len(expr):
+                c = expr[i]
+                i += 1
+                if c in " \t":
+                    continue
+                if len(ops) >= 32:
+                    raise error("arithmetic nesting limit")
+                if operand:
+                    if c in "(+-~":
+                        ops.append("u" + c if c in "+-" else c)
+                        continue
+                    start = i if c == "$" else i - 1
+                    i = start
+                    while i < len(expr) and (
+                        expr[i].isalpha() or expr[i].isdigit() or expr[i] == "_"
+                    ):
+                        i += 1
+                    token = expr[start:i]
+                    if not token:
+                        raise error("expected arithmetic operand")
+                    if c == "$" or not token.isdigit():
+                        token = str(be.api.getvar(token))
+                    digits = token[1:] if token and token[0] in "+-" else token
+                    if len(digits) > 10 or not digits.isdigit():
+                        raise error("expected decimal integer")
+                    value = int(token)
+                    if ops and ops[-1] == "u-" and value == 2147483648:
+                        ops.pop()
+                        value = -value
+                    push(value)
+                    operand = False
+                elif c == ")":
+                    while ops and ops[-1] != "(":
+                        reduce_one()
+                    if not ops:
+                        raise error("unmatched arithmetic parenthesis")
+                    ops.pop()
+                else:
+                    op = expr[i - 1 : i + 1]
+                    if len(op) == 2 and op in prec:
+                        i += 1
+                    else:
+                        op = c
+                    if op not in prec or prec[op] == 9:
+                        raise error("invalid arithmetic operator")
+                    while ops and ops[-1] != "(" and prec[ops[-1]] >= prec[op]:
+                        reduce_one()
+                    ops.append(op)
+                    operand = True
+            if operand or "(" in ops:
+                raise error("incomplete arithmetic expression")
+            while ops:
+                reduce_one()
+            return str(values[0])
+
+        def _sub_end(text, start, depth=1):
+            # Skip a complete substitution before parsing outer pipes or quotes.
+            if depth > 4:
+                raise be.based._ExpansionError("substitution nesting exceeds 4 levels")
+            i = start + 2
+            parens = 1
+            sq = dq = False
+            while i < len(text):
+                c = text[i]
+                if c == "\\" and not sq:
+                    i += 2
+                    continue
+                if c == "'" and not dq:
+                    sq = not sq
+                elif c == '"' and not sq:
+                    dq = not dq
+                elif not sq and c == "$" and text[i + 1 : i + 2] == "(":
+                    i = be.based._sub_end(text, i, depth + 1)
+                    continue
+                elif not (sq or dq):
+                    if c == "(":
+                        parens += 1
+                    elif c == ")":
+                        parens -= 1
+                        if not parens:
+                            return i + 1
+                i += 1
+            raise be.based._ExpansionError("unterminated substitution")
+
+        _sub_depth = 0
+
+        def _sub_command(line):
+            # Share the devices, not the caller's shell variables or data channels.
+            shell = be.based
+            if shell._sub_depth >= 4:
+                raise shell._ExpansionError("substitution nesting exceeds 4 levels")
+            if not line.strip():
+                raise shell._ExpansionError("empty command substitution")
+            user, system, aliases = shell.user_vars, shell.system_vars, shell.alias_dict
+            exports = shell._exports
+            cwd, olddir = pv[0]["cwd"], shell.olddir
+            shell._sub_depth += 1
+            try:
+                shell.user_vars = user.copy()
+                shell.system_vars = system.copy()
+                shell.alias_dict = aliases.copy()
+                shell._exports = exports.copy() if exports else None
+                be.api.setvar("in", None)
+                be.api.setvar("out", None)
+                be.api.setvar("return", None)
+                data = shell._capture_run(line, substitution=True)
+                return data.rstrip("\r\n"), be.api.getvar("return") or "0"
+            finally:
+                shell._sub_depth -= 1
+                shell._exports = exports
+                shell.user_vars, shell.system_vars, shell.alias_dict = (
+                    user,
+                    system,
+                    aliases,
+                )
+                pv[0]["cwd"], shell.olddir = cwd, olddir
+
+        def _expand(text, split=True, active=True):
+            # Executed only after join selection. Quoting the result keeps data
+            # out of the operator parser and preserves argument boundaries.
+            i = last = count = 0
+            sq = dq = False
+            result = ""
+            status = None
+            while i < len(text):
+                c = text[i]
+                if c == "\\" and not sq:
+                    i += 2
+                    continue
+                if c == "'" and not dq:
+                    sq = not sq
+                elif c == '"' and not sq:
+                    dq = not dq
+                elif not sq and c == "$" and text[i + 1 : i + 2] == "(":
+                    end = be.based._sub_end(text, i)
+                    count += 1
+                    if count > 32:
+                        raise be.based._ExpansionError("too many substitutions")
+                    if not active:
+                        value = ""
+                    elif text[i + 2] == "(":
+                        if text[end - 2] != ")":
+                            raise be.based._ExpansionError(
+                                "incomplete arithmetic substitution"
+                            )
+                        value = be.based._arithmetic(text[i + 3 : end - 2])
+                    else:
+                        value, status = be.based._sub_command(text[i + 2 : end - 1])
+                    value = (
+                        value.replace("\\", "\\\\")
+                        .replace('"', '\\"')
+                        .replace("$", "\\$")
+                    )
+                    if not dq:
+                        if split:
+                            words = value.split(None, 128)
+                            if len(words) > 128:
+                                raise be.based._ExpansionError(
+                                    "too many substitution words"
+                                )
+                            value = '" "'.join(words)
+                            if words:
+                                value = '"' + value + '"'
+                        else:
+                            value = '"' + value + '"'
+                    if len(result) + i - last + len(value) > 8192:
+                        raise be.based._ExpansionError("expanded line too long")
+                    result += text[last:i] + value
+                    i = last = end
+                    continue
+                i += 1
+            if len(result) + len(text) - last > 8192:
+                raise be.based._ExpansionError("expanded line too long")
+            return result + text[last:], status
+
+        def _expand_command(cmd):
+            fields = cmd.split(None, 3 if cmd.startswith("var ") else 2)
+            if fields[0] == "pexec":
+                return cmd, None
+            if len(fields) >= 3 and fields[-2] == "=":
+                # Based assignments take one string, including embedded whitespace.
+                rhs, status = be.based._expand(fields[-1], split=False)
+                words = be.based.lex(rhs)
+                if len(words) != 1:
+                    raise be.based._ExpansionError("expected one assignment value")
+                return " ".join(fields[:-1]) + ' "' + words[0] + '"', status
+            expanded, _ = be.based._expand(cmd, split=fields[0] != "export")
+            return expanded, None
+
+        def _bang(cmd):
+            negate = False
+            while cmd.startswith("!") and (len(cmd) == 1 or cmd[1] in " \t"):
+                cmd = cmd[1:].lstrip()
+                negate = not negate
+            return cmd, negate
+
+        def parse_pipes(inpt: str, condition=False):
             """
             Split a line into pipeline segments outside of quotes.
 
@@ -2163,7 +2697,7 @@ class be:
                      output through the "in" user-variable data channel}
 
             Segments stay raw: re-lex them with lex()/_lex_scan
-            downstream. This is only consumed by be.based.shell().
+            downstream. A condition must contain complete commands.
             """
             segs = []
             seg = ""
@@ -2177,6 +2711,17 @@ class be:
             while i < n:
                 c = inpt[i]
                 nxt = inpt[i + 1 : i + 2]
+                if condition and (len(segs) >= 32 or len(redirs) > 16):
+                    raise ValueError("condition exceeds operator limit")
+                if c == "$" and nxt == "(" and not (esc or sq):
+                    end = be.based._sub_end(inpt, i)
+                    if mode:
+                        mode = 2
+                        path += inpt[i:end]
+                    else:
+                        seg += inpt[i:end]
+                    i = end
+                    continue
                 if esc:
                     esc = False
                     if mode:
@@ -2229,6 +2774,8 @@ class be:
                         continue
                     path += c
                 elif mode == 1:
+                    if condition and (c in "|;<>" or (c == "&" and nxt == "&")):
+                        raise ValueError("missing path in condition")
                     mode = 2
                     path += c
                 elif c == ">" and nxt == ">":
@@ -2259,6 +2806,8 @@ class be:
                     redirs = []
                     join = "|"
                 elif c == ";":
+                    if condition:
+                        raise ValueError("inline blocks are unsupported")
                     segs.append({"cmd": seg.strip(), "redirs": redirs, "join": join})
                     seg = ""
                     redirs = []
@@ -2269,6 +2818,17 @@ class be:
             if mode == 2:
                 redirs[-1][1] = path
             segs.append({"cmd": seg.strip(), "redirs": redirs, "join": join})
+            if condition:
+                if sq or dq or esc or mode == 1:
+                    raise ValueError("incomplete condition")
+                for part in segs:
+                    cmd = part["cmd"]
+                    if cmd.startswith("!"):
+                        cmd, _ = be.based._bang(cmd)
+                    if not cmd or cmd.startswith("#") or be.based._block_word(cmd):
+                        raise ValueError("expected a command condition")
+                    if cmd.split(None, 1)[0] in ("break", "continue"):
+                        raise ValueError("loop control in condition")
             return segs
 
         def _redir_write(rawpath, data, mod) -> None:
@@ -2282,7 +2842,7 @@ class be:
                 else:
                     be.based.error(7)
 
-        def _capture_run(executable, argv=None) -> str:
+        def _capture_run(executable, argv=None, substitution=False) -> str:
             """
             Run a command with term.write/term.nwrite captured into a
             bounded buffer instead of the console, and with
@@ -2291,6 +2851,7 @@ class be:
             """
             buf = []
             oldw, oldn, oldsilent = term.write, term.nwrite, be.based.silent
+            driver = be.based._in_driver
             # Cap enforced DURING capture so RAM is bounded by the
             # cap + epsilon regardless of output size, not only after
             # the join.
@@ -2318,11 +2879,16 @@ class be:
                 term.nwrite = capn
                 be.based.silent = True
                 be.based._in_driver = True
-                be.based.run(executable, argv)
+                if substitution:
+                    invalid = be.based._drive_line(executable)
+                    if invalid:
+                        raise be.based._ExpansionError(invalid)
+                else:
+                    be.based.run(executable, argv)
             finally:
                 term.write, term.nwrite = oldw, oldn
                 be.based.silent = oldsilent
-                be.based._in_driver = False
+                be.based._in_driver = driver
             data = "".join(buf)
             del buf
             if total > 2048:
@@ -2330,6 +2896,41 @@ class be:
                 dmtex("based: stdout capture truncated at 2048 bytes")
             return data
 
+        @staticmethod
+        def _collect():
+            # Zero keeps all collection points live under memory pressure.
+            cache = be.based._loop_cache
+            if cache is None or not cache[2]:
+                gc.collect()
+
+        @staticmethod
+        def _lookup(name, cache):
+            if cache is not None and cache[0] == pv[0]["root"]:
+                hit = cache[1].get(name)
+                if hit is not None:
+                    # Check existence, not an entire /bin listing, on replay.
+                    try:
+                        stat(cache[0] + "/bin/" + name + ".lja")
+                        present = True
+                    except OSError:
+                        present = False
+                    if present == hit[0]:
+                        return hit
+            flash = name in be.based.get_bins()
+            result = (flash, not flash and name in be.based.get_internal())
+            if (
+                cache is not None
+                and cache[0] == pv[0]["root"]
+                and len(cache[1]) < 16
+                and len(name) <= 64
+                and "/" not in name
+                and "\\" not in name
+                and "\x00" not in name
+            ):
+                cache[1][name] = result
+            return result
+
+        @staticmethod
         def run(executable, argv=None) -> None:
             """
             Runs any single command given as a raw string (the public
@@ -2361,11 +2962,17 @@ class be:
             if isinstance(argv, list):
                 argv = " ".join(argv)
             elif argv is None:
-                splitt = executable.split(" ")
-                if len(splitt) > 1:
-                    executable = splitt[0]
-                    argv = " ".join(splitt[1:])
-                del splitt
+                # Most command names need no lexing. Keep the argument tail raw.
+                parts = executable.split(" ", 1)
+                name = parts[0]
+                if name and "'" not in name and '"' not in name and "\\" not in name:
+                    executable = name
+                    if len(parts) > 1:
+                        argv = parts[1].lstrip(" ") or None
+                else:
+                    executable, argv = be.based._lex_scan(executable, tail=1)
+                    argv = argv or None
+                del parts, name
 
             if executable in be.based.alias_dict.keys():
                 executable = be.based.alias_dict[executable]
@@ -2378,70 +2985,48 @@ class be:
                         argv += " " + " ".join(splitt[1:])
                 del splitt
 
-            bins = be.based.get_bins()
-            ints = be.based.get_internal()
-            inbins = executable in bins
-            inints = executable in ints
-            del bins, ints
-            gc.collect()
-
-            if (executable == "") or executable.isspace() or executable.startswith("#"):
-                pass
-            elif inbins:  # external commands
-                bckargj = (
-                    ""
-                    if "argj" not in be.based.user_vars
-                    else be.based.user_vars["argj"]
-                )
-                be.api.setvar(
-                    "argj", executable + ("" if argv is None else (" " + argv))
-                )
-                try:
-                    be.based.command.exec(
-                        pv[0]["root"] + "/bin/" + executable + ".lja "
-                    )
-                except KeyboardInterrupt:
-                    be.api.setvar("argj", bckargj)
-                    if ledmine:
-                        be.based.pled = False
-                        be.io.ledset(1)
-                    else:
-                        be.io.ledset(oldled)
-                    raise
-                be.api.setvar("argj", bckargj)
-                del bckargj
-            elif inints:  # internal commands
-                try:
-                    if argv is None:
-                        exec(f'be.based.command.{executable}("")')
-                    else:
-                        exec(
-                            "be.based.command."
-                            + executable
-                            + "('"
-                            + argv.replace("'", "\\'")
-                            + "')"
+            try:
+                cache = be.based._loop_cache
+                inbins, inints = be.based._lookup(executable, cache)
+                if cache is None:
+                    gc.collect()
+                elif gc.mem_free() <= 200_000:
+                    cache[2] = 0
+                    gc.collect()
+                elif cache[2] <= 1:
+                    gc.collect()
+                    cache[2] = 16
+                else:
+                    cache[2] -= 1
+                if not executable or executable.isspace() or executable.startswith("#"):
+                    pass
+                elif inbins:
+                    bckargj = be.based.user_vars.get("argj")
+                    try:
+                        be.api.setvar(
+                            "argj", executable + ("" if argv is None else (" " + argv))
                         )
-                except KeyboardInterrupt:
-                    if ledmine:
-                        be.based.pled = False
-                        be.io.ledset(1)
-                    else:
-                        be.io.ledset(oldled)
-                    raise
-            elif argv is not None and argv.startswith("="):  # variable operation
-                be.based.command.var(executable + " " + argv)
-            else:  # error
-                term.write(
-                    f"{colors.magenta_t}Based{colors.endc}: '{executable}': command not found"
-                )
-                be.based.user_vars["return"] = "1"
-
-            if ledmine:
-                be.based.pled = False
-                be.io.ledset(1)
-            else:
-                be.io.ledset(oldled)
+                        be.based.command.exec(
+                            pv[0]["root"] + "/bin/" + executable + ".lja ", wrapper=True
+                        )
+                    finally:
+                        be.api.setvar("argj", bckargj)
+                elif inints:
+                    # Pass expanded data as an argument, never as Python source.
+                    getattr(be.based.command, executable)(argv or "")
+                elif argv is not None and argv.startswith("="):
+                    be.based.command.var(executable + " " + argv)
+                else:
+                    term.write(
+                        f"{colors.magenta_t}Based{colors.endc}: '{executable}': command not found"
+                    )
+                    be.based.user_vars["return"] = "1"
+            finally:
+                if ledmine:
+                    be.based.pled = False
+                    be.io.ledset(1)
+                else:
+                    be.io.ledset(oldled)
 
             outv = be.api.getvar("out")
             if not indrv and outv is not None:
@@ -2451,7 +3036,135 @@ class be:
                 be.api.setvar("in", None)
                 be.api.setvar("out", None)
 
-            gc.collect()
+            be.based._collect()
+
+        def _continuation():
+            saved = vr("trigger_dict_bck")
+            term.trigger_dict = saved.copy()
+            term.trigger_dict["prefix"] = "> "
+            term.buf[1] = ""
+            term.focus = 0
+            try:
+                while not pv[0]["Exit"]:
+                    term.program()
+                    event, text = term.buf[0], term.buf[1]
+                    if event == 0:
+                        term.write()
+                        return text + "\n"
+                    if event == 1:
+                        raise KeyboardInterrupt
+                    if event in (2, 20):
+                        term.write()
+                        break
+                    if event == 14:
+                        term.write("Based: continuation line too long")
+                        break
+                    term.clear_line()
+                return ""
+            finally:
+                term.buf[1] = ""
+                term.focus = 0
+                term.trigger_dict = saved.copy()
+
+        def _drive_line(line, loop=False):
+            seglist = be.based.parse_pipes(line)
+            prev = "0"
+            negate = False
+            for idx, segd in enumerate(seglist):
+                if pv[0]["Exit"]:
+                    break
+                jn = segd["join"]
+                if (jn == "&&" and prev != "0") or (jn == "||" and prev == "0"):
+                    continue
+                be.api.setvar("out", None)
+                be.api.setvar("return", None)
+                cmd = segd["cmd"]
+                if cmd.startswith("!"):
+                    cmd, flip = be.based._bang(cmd)
+                    if not cmd or cmd.startswith("#"):
+                        return "expected a command after !"
+                    if flip:
+                        negate = not negate
+                if cmd.startswith("break") or cmd.startswith("continue"):
+                    action = cmd.split(None, 1)[0]
+                    if action == "continue" or (loop and action == "break"):
+                        if not loop:
+                            return "continue outside loop"
+                        if cmd != action or segd["redirs"]:
+                            return "malformed " + action
+                        be.api.setvar("in", None)
+                        be.api.setvar("return", "0")
+                        return action
+                nxt = seglist[idx + 1] if idx + 1 < len(seglist) else None
+                pipe = nxt is not None and nxt["join"] == "|"
+                assignment_status = None
+                if "$(" in cmd:
+                    cmd, assignment_status = be.based._expand_command(cmd)
+                for redir in segd["redirs"]:
+                    if "$(" in redir[1]:
+                        redir[1], _ = be.based._expand(redir[1], split=False)
+                for op, path in segd["redirs"]:
+                    if op == "<":
+                        wds = be.based._lex_scan(path)
+                        if wds:
+                            with be.api.fs.open(wds[0][0], "r") as f:
+                                if f is None:
+                                    be.based.error(4, wds[0][0])
+                                    break
+                                fdata = f.read(2049)
+                            if len(fdata) > 2048:
+                                fdata = fdata[:2048]
+                                dmtex("based: stdin capture truncated at 2048 bytes")
+                            be.api.setvar("in", fdata)
+                            del fdata
+                if be.api.getvar("return") == "1":
+                    be.api.setvar("in", None)
+                    prev = "1"
+                    if negate and not pipe:
+                        negate = False
+                        prev = "0"
+                        be.api.setvar("return", prev)
+                    continue
+                docap = pipe or any(op in (">", ">>") for op, _ in segd["redirs"])
+                cdata = None
+                try:
+                    be.based._in_driver = True
+                    if docap:
+                        cdata = be.based._capture_run(cmd)
+                    else:
+                        be.based.run(cmd)
+                finally:
+                    be.based._in_driver = False
+                if be.chkbreak():
+                    raise KeyboardInterrupt
+                outv = be.api.getvar("out")
+                if docap:
+                    data = outv if outv is not None else cdata
+                    if data is not None:
+                        for op, path in segd["redirs"]:
+                            if op in (">", ">>"):
+                                be.based._redir_write(
+                                    path, data, "w" if op == ">" else "a"
+                                )
+                    if nxt is not None and (outv is not None or pipe):
+                        be.api.setvar("in", data)
+                elif outv is not None:
+                    if nxt is None:
+                        term.nwrite(outv if isinstance(outv, str) else str(outv))
+                    else:
+                        be.api.setvar("in", outv)
+                be.api.setvar("out", None)
+                rv = be.api.getvar("return")
+                if assignment_status is not None and rv is None:
+                    rv = assignment_status
+                    be.api.setvar("return", rv)
+                prev = "0" if rv is None or str(rv) in ("0", "") else str(rv)
+                # Negate the final pipeline status, never its output or Ctrl-C.
+                if negate and not pipe:
+                    negate = False
+                    prev = "1" if prev == "0" else "0"
+                    be.api.setvar("return", prev)
+            be.api.setvar("in", None)
 
         def shell(led: bool = True, nalias: bool = False) -> int:
             """
@@ -2786,8 +3499,8 @@ class be:
                         or command_input.startswith("#")
                     ):
                         # Save to history
-                        if command_input.startswith(" "):
-                            while command_input.startswith(" "):
+                        if command_input and command_input[0] in " \t":
+                            while command_input and command_input[0] in " \t":
                                 command_input = command_input[1:]
                         else:
                             be.history.appen(command_input.strip())
@@ -2796,114 +3509,34 @@ class be:
                         vr("based_hist", be.history.historyy.copy())
                         vr("based_hist_sz", be.history.sz)
 
-                        # Fetch list of commands
-                        seglist = be.based.parse_pipes(command_input)
-                        prev = "0"
-                        for idx in range(len(seglist)):
-                            if pv[0]["Exit"]:
-                                break
-                            segd = seglist[idx]
-                            jn = segd["join"]
-                            if jn == "&&" and prev != "0":
-                                continue
-                            if jn == "||" and prev == "0":
-                                continue
-                            be.api.setvar("out", None)
-                            be.api.setvar("return", None)
-                            # Input redirection: file into the in var
-                            for r in segd["redirs"]:
-                                if r[0] == "<":
-                                    wds = be.based._lex_scan(r[1])
-                                    if len(wds):
-                                        with be.api.fs.open(wds[0][0], "r") as f:
-                                            # Read only the cap (+1 sentinel
-                                            # byte) so RAM stays bounded.
-                                            fdata = f.read(2049) if f else ""
-                                        if len(fdata) > 2048:
-                                            fdata = fdata[:2048]
-                                            dmtex(
-                                                "based: stdin capture"
-                                                " truncated at 2048 bytes"
-                                            )
-                                        be.api.setvar("in", fdata)
-                                        del fdata
-                            nxt = seglist[idx + 1] if idx + 1 < len(seglist) else None
-                            # Redirected tail segments have no nxt to
-                            # carry the capture through; gate only the
-                            # pipe join on its existence.
-                            docap = (
-                                (nxt is not None and nxt["join"] == "|")
-                                or ">" in [r[0] for r in segd["redirs"]]
-                                or ">>" in [r[0] for r in segd["redirs"]]
-                            )
-                            cdata = None
-                            interrupted = False
-                            try:
-                                # Mark the run as driver-owned so its
-                                # tail does not double-print/clear.
-                                be.based._in_driver = True
-                                if docap:
-                                    cdata = be.based._capture_run(segd["cmd"])
-                                else:
-                                    be.based.run(segd["cmd"])
-                            except KeyboardInterrupt:
-                                """
-                                DO NOT REMOVE.
-
-                                Without this, it will be caught in a
-                                higher-up-the-stack `except KeyboardInterrupt`.
-                                """
-                                pv[0]["Break"] = False
+                        try:
+                            if be.based._block_word(command_input):
+                                invalid = be.based._control(
+                                    command_input.strip(),
+                                    be.based._continuation,
+                                    be.based._drive_line,
+                                )
+                            else:
+                                invalid = be.based._drive_line(command_input)
+                            if invalid:
+                                term.write("Based: " + invalid)
                                 be.api.setvar("return", "1")
-                                backtrack_to_process(stored_pid)
-                                interrupted = True
-                            except Exception as Err:
-                                term.flush_writes()
-                                be.based.error(20, format_exception(Err))
-                                backtrack_to_process(stored_pid)
-                            finally:
-                                be.based._in_driver = False
-                            if interrupted:
-                                term.write("^C")
-                                break
-                            outv = be.api.getvar("out")
-                            if docap:
-                                # $out set by the command takes
-                                # precedence over captured stdout.
-                                data = outv if outv is not None else cdata
-                                if data is not None:
-                                    for r in segd["redirs"]:
-                                        if r[0] == ">":
-                                            be.based._redir_write(r[1], data, "w")
-                                        elif r[0] == ">>":
-                                            be.based._redir_write(r[1], data, "a")
-                                if nxt is not None:
-                                    if outv is not None:
-                                        be.api.setvar("in", outv)
-                                    elif nxt["join"] == "|" and cdata is not None:
-                                        be.api.setvar("in", cdata)
-                            elif outv is not None:
-                                # Print on consume: unconsumed $out is
-                                # written by the driver verbatim.
-                                if nxt is None:
-                                    term.nwrite(
-                                        outv if isinstance(outv, str) else str(outv)
-                                    )
-                                else:
-                                    be.api.setvar("in", outv)
-                            del cdata
+                        except be.based._ExpansionError as err:
+                            term.write("Based: " + str(err))
+                            be.api.setvar("return", "1")
+                        except KeyboardInterrupt:
+                            pv[0]["Break"] = False
+                            be.api.setvar("return", "1")
+                            backtrack_to_process(stored_pid)
+                            term.write("^C")
+                        except Exception as err:
+                            term.flush_writes()
+                            be.based.error(20, format_exception(err))
+                            be.api.setvar("return", "1")
+                            backtrack_to_process(stored_pid)
+                        finally:
+                            be.api.setvar("in", None)
                             be.api.setvar("out", None)
-                            rv = be.api.getvar("return")
-                            prev = (
-                                "0"
-                                if (rv is None) or (str(rv) in ("0", ""))
-                                else str(rv)
-                            )
-                        # The data channels do not outlive the line;
-                        # $return stays as the line's final exit code.
-                        be.api.setvar("in", None)
-                        be.api.setvar("out", None)
-                        del seglist
 
                         gc.collect()
                         gc.collect()

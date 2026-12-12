@@ -1,3 +1,16 @@
-rename_process("printenv")
-vr("_cli.stage", ("_cmd_printenv.py", "_scriptutil.py"))
-be.api.subscript("/bin/coreutils/_cli.py")
+for index, arg in enumerate(args):
+    if arg == "--":
+        break
+    if arg == "--null":
+        args[index] = "-0"
+flags, _, names = cli.options(args, flags="0")
+values = script["environment"](be.based)
+ending = "\x00" if "0" in flags else "\n"
+missing = False
+for name in names or sorted(values):
+    if name in values:
+        field = str(values[name])
+        term.write(field if names else f"{name}={field}", end=ending)
+    else:
+        missing = True
+_command_status = int(missing)

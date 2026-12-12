@@ -8,16 +8,17 @@ def environment(based):
         for key, value in based.system_vars.items()
         if key not in inherited and key not in CHANNELS
     }
-    for key, value in based.user_vars.items():
-        if key not in CHANNELS:
-            values[key] = value
+    for key in based._exports or ():
+        if key in based.user_vars and key not in CHANNELS:
+            values[key] = based.user_vars[key]
     return values
 
 
 def expand(word):
-    # Word-level expansion mirroring xarg's _expand_seg (word start only):
-    # the rewrites parse with be.based.lex, which does no expansion, so
-    # $vars and the gp#/adc#/adcv# pseudo-vars are expanded here.
+    # Mirror xarg's word-start expansion, including GPIO pseudo-vars.
+    word, protected = be.based._unprotect(word)
+    if protected or word.startswith("$("):
+        return word
     if word.startswith("$"):
         return be.api.adv_input(word[1:])
     gpio = be.devices.get("gpiochip")
@@ -78,11 +79,11 @@ def quote(word, quoted):
     return word
 
 
-def run_child(be, cli, scanned):
-    executable = cli.expand(scanned[0][0])
+def run_child(be, cli, args, index):
+    executable = cli.expand(args[index])
     if not executable or executable[0] == "#":
         raise ValueError("expected a command name")
-    argv = " ".join(quote(word, quoted) for word, quoted in scanned[1:])
+    _, argv = be.based._lex_scan(be.api.getvar("argj"), tail=index + 2)
     be.api.setvar("return", None)
     be.based.run(executable, argv)
     status = be.api.getvar("return")

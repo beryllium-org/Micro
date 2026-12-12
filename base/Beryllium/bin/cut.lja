@@ -1,2 +1,2 @@
 ledset 0
-fpexec /bin/cut.py
+fpexec /bin/coreutils/_cli.py

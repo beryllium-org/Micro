@@ -1,1 +1,1 @@
-fpexec /bin/b2sum.py
+fpexec /bin/coreutils/_cli.py

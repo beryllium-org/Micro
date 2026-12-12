@@ -98,8 +98,9 @@ class Inputs:
 
 
 class TextCommand:
-    def __init__(self, be, terminal, name):
+    def __init__(self, be, terminal, name, protected=False):
         self.api = be.api
+        self.unprotect = be.based._unprotect if protected else None
         self.term = terminal
         self.name = name
 
@@ -107,6 +108,12 @@ class TextCommand:
         self.term.write(f"{self.name}: {error}")
 
     def expand(self, word):
+        if self.unprotect:
+            word, protected = self.unprotect(word)
+            if protected:
+                return word
+        if word.startswith("$("):
+            return word
         return self.api.adv_input(word[1:]) if word.startswith("$") else word
 
     def options(self, args, flags="", values=""):
@@ -125,10 +132,9 @@ class TextCommand:
                     if option in flags:
                         enabled.append(option)
                     elif option in values:
-                        value = token[index + 1 :]
-                        if not value:
-                            value = next(iterator, None)
-                        if value is None:
+                        try:
+                            value = token[index + 1 :] or next(iterator)
+                        except StopIteration:
                             raise ValueError(f"option -{option} requires a value")
                         attributes.setdefault(option, []).append(self.expand(value))
                         break
@@ -164,61 +170,120 @@ class CommandExit(Exception):
     pass
 
 
-def run_stage(spec):
-    # Subscripts share the interpreter namespace; stages only write into scope.
-    scope = {
-        "be": be,
-        "pv": pv,
-        "term": term,
-        "colors": colors,
-        "gc": gc,
-        "vr": vr,
-        "vra": vra,
-        "vrp": vrp,
-        "vrd": vrd,
-        "get_pid": get_pid,
-        "rename_process": rename_process,
-        "CommandExit": CommandExit,
-    }
+def run_command():
+    # Only dispatch known applets: argj is shell data, not a file path.
+    raw = be.api.getvar("argj") or ""
+    end = raw.find(" ")
+    name = raw if end < 0 else raw[:end]
+    program = name
+    if name in ("head", "tail"):
+        program = "headtail"
+    elif name in ("base32", "basenc"):
+        program = "base64"
+    elif name in ("expand", "unexpand"):
+        program = "tabs"
+    elif name == "[":
+        name = program = "test"
+
+    if program in ("cut", "headtail", "seq", "sleep", "sort", "wc"):
+        mode = "raw"
+    elif program in ("env", "export", "expr", "printenv", "test", "timeout"):
+        mode = "script"
+    elif program in (
+        "b2sum",
+        "base64",
+        "cksum",
+        "cmp",
+        "csplit",
+        "dd",
+        "du",
+        "mktemp",
+        "od",
+        "realpath",
+        "split",
+        "stat",
+        "sum",
+        "truncate",
+    ):
+        mode = "storage"
+    elif program in (
+        "comm",
+        "factor",
+        "fmt",
+        "fold",
+        "join",
+        "nl",
+        "numfmt",
+        "paste",
+        "pr",
+        "printf",
+        "ptx",
+        "shuf",
+        "tabs",
+        "tac",
+        "tee",
+        "tr",
+        "tsort",
+        "uniq",
+        "yes",
+    ):
+        mode = "text"
+    else:
+        be.based.error(1)
+        return
+
+    rename_process(name)
+    path = f"/bin/{program}.py"
+    # Applet globals (including imports and loop targets) belong to this PID.
+    vr(
+        "_cli.command",
+        {
+            "be": be,
+            "pv": pv,
+            "term": term,
+            "colors": colors,
+            "vr": vr,
+            "get_pid": get_pid,
+            "CommandExit": CommandExit,
+        },
+    )
+    scope = vr("_cli.command")
     library = None
     try:
-        if isinstance(spec, str):
+        if mode == "raw":
             try:
                 library = {"be": be, "pv": pv, "term": term}
                 exec(be.api.code_load("/bin/coreutils/_scriptutil.py"), library)
                 scope["expand"] = library["expand"]
                 scope["TextCommand"] = TextCommand
-                exec(be.api.code_load("/bin/coreutils/" + spec), scope)
+                exec(be.api.code_load(path), scope)
             except CommandExit:
                 pass
         else:
-            words = be.based.lex(be.api.getvar("argj"))
-            command = TextCommand(be, term, words[0])
+            protect = "\\$" in raw
+            if "$" in raw and name in ("export", "env"):
+                protect = "assign"
+            words = be.based.lex(raw, protect=protect)
+            command = TextCommand(be, term, words[0], bool(protect))
             args = words[1:]
             try:
                 if args == ["--help"] or (args == ["-h"] and command.name != "du"):
-                    name = "test" if command.name == "[" else command.name
                     with command.inputs([f"/usr/share/help/{name}.txt"]) as sources:
                         for line in sources[0]:
                             term.nwrite(line)
                     status = 0
                 else:
-                    helpers = globals()
-                    if len(spec) > 1:
+                    if mode == "text":
+                        scope["helper"] = scope["helpers"] = globals()
+                    else:
                         library = {"be": be, "pv": pv, "term": term}
-                        exec(be.api.code_load("/bin/coreutils/" + spec[1]), library)
-                        helpers = library
-                    scope.update(
-                        {
-                            "cli": command,
-                            "args": args,
-                            "helper": helpers,
-                            "helpers": helpers,
-                            "script": helpers,
-                            "storage": helpers,
-                        }
-                    )
-                    exec(be.api.code_load("/bin/coreutils/" + spec[0]), scope)
+                        exec(
+                            be.api.code_load(f"/bin/coreutils/_{mode}util.py"), library
+                        )
+                        scope[mode] = library
+                    scope["cli"] = command
+                    scope["args"] = args
+                    exec(be.api.code_load(path), scope)
                     status = scope.get("_command_status", 0)
             except CommandExit as result:
                 status = result.args[0] if result.args else 0
@@ -228,5 +293,6 @@ def run_stage(spec):
             be.api.setvar("return", str(status or 0))
     finally:
         scope.clear()
+        vrd("_cli.command")
         if library is not None:
             library.clear()

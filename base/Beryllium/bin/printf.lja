@@ -1,1 +1,1 @@
-fpexec /bin/printf.py
+fpexec /bin/coreutils/_cli.py

@@ -1,1 +1,1 @@
-fpexec /bin/split.py
+fpexec /bin/coreutils/_cli.py

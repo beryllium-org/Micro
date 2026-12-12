@@ -1,1 +1,1 @@
-fpexec /bin/yes.py
+fpexec /bin/coreutils/_cli.py

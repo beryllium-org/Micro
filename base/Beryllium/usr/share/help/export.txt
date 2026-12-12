@@ -1,0 +1,18 @@
+Usage: export [--] NAME[=VALUE]...
+       export -n [--] NAME...
+       export [-p]
+
+Make a user variable visible to env and printenv. Assignments keep
+the export flag until unset. A name exported before assignment is
+listed by export but has no environment value until it is set.
+
+  -n    Stop exporting a name without deleting the shell variable.
+  -p    List explicit exports. This is also the default with no args.
+
+Names use letters, digits and underscores and cannot start with a digit.
+System variables are already inherited. Shell channels are reserved.
+Ordinary .lja scripts share the shell; use env for a temporary scope.
+
+  export LABEL="two words" COUNT=3
+  printenv LABEL
+  export -n LABEL

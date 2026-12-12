@@ -1,1 +1,1 @@
-fpexec /bin/stat.py
+fpexec /bin/coreutils/_cli.py

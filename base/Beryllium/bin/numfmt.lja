@@ -1,1 +1,1 @@
-fpexec /bin/numfmt.py
+fpexec /bin/coreutils/_cli.py

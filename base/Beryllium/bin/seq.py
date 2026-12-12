@@ -1,3 +1,63 @@
-rename_process("seq")
-vr("_cli.stage", "_cmd_seq.py")
-be.api.subscript("/bin/coreutils/_cli.py")
+prefix = f"{colors.blue_t}seq{colors.endc}"
+args = iter(be.based.lex(be.api.getvar("argj"), protect=True)[1:])
+separator = "\n"
+operands = []
+options = True
+for arg in args:
+    if options and arg == "--":
+        options = False
+    elif options and arg in ("-h", "--help"):
+        be.api.setvar("argj", "a /usr/share/help/seq.txt")
+        be.based.command.fpexec("/bin/cat.py")
+        raise CommandExit
+    elif options and arg in ("-s", "--separator"):
+        try:
+            separator = next(args)
+        except StopIteration:
+            be.based.error(9, prefix=prefix)
+            raise CommandExit
+    elif options and arg.startswith("--separator="):
+        separator = arg.split("=", 1)[1]
+    elif options and arg.startswith("--separator"):
+        be.based.error(1, prefix=prefix)
+        raise CommandExit
+    elif options and arg.startswith("-s"):
+        separator = arg[2:]
+    else:
+        operands.append(expand(arg))
+if not operands:
+    be.based.error(9, prefix=prefix)
+    raise CommandExit
+if len(operands) > 3:
+    be.based.error(1, prefix=prefix)
+    raise CommandExit
+try:
+    numbers = [int(operand) for operand in operands]
+except ValueError:
+    be.based.error(1, prefix=prefix)
+    raise CommandExit
+first = numbers[0] if len(numbers) > 1 else 1
+increment = numbers[1] if len(numbers) == 3 else 1
+last = numbers[-1]
+if increment == 0:
+    be.based.error(1, prefix=prefix)
+    raise CommandExit
+separator = expand(separator)
+width = 0
+for operand in operands:
+    digits = operand.lstrip("+-")
+    if len(digits) > 1 and digits.startswith("0"):
+        width = max(width, len(operand))
+value = first
+while value <= last if increment > 0 else value >= last:
+    if term.is_interrupted():
+        raise KeyboardInterrupt
+    if value != first:
+        term.nwrite(separator)
+    digits = str(abs(value))
+    sign = "-" if value < 0 else ""
+    term.nwrite(sign + "0" * (width - len(sign) - len(digits)) + digits)
+    value += increment
+if value != first:
+    term.write()
+be.api.setvar("return", "0")

@@ -1,1 +1,1 @@
-fpexec /bin/coreutils/_tabs.py
+fpexec /bin/coreutils/_cli.py

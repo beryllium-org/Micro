@@ -1,1 +1,1 @@
-fpexec /bin/ptx.py
+fpexec /bin/coreutils/_cli.py
