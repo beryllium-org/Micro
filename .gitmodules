@@ -115,3 +115,6 @@
 [submodule "packages/ziputils"]
 	path = packages/ziputils
 	url = https://github.com/beryllium-org/ziputils
+[submodule "packages/bwm"]
+	path = packages/bwm
+	url = https://github.com/beryllium-org/bwm
