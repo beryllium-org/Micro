@@ -18,3 +18,4 @@ espnowtools
 gt911touchutils
 tdeck-config
 ziputils
+bwm
